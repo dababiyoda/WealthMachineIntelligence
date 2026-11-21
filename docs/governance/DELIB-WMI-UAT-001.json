@@ -258,8 +258,8 @@
       {
         "id": "W3",
         "category": "dependency",
-        "statement": "Live evidence on the local route depends on a SearXNG adapter that does not exist.",
-        "strengthening_response": "Uncited URLs are dropped and the governor kills unverified ideas; the adapter is a named residual deficit."
+        "statement": "Live evidence on the local route needs a search source; the local model has no web access.",
+        "strengthening_response": "Uncited URLs are dropped and the governor kills unverified ideas. Corrected 2026-11-21: no new adapter is needed. The Kernel research line (uniimente-kernel foundry/research_line.py, #136) already runs loopback SearXNG behind the ConsequenceGate with an exact grant per live query; PR #43 consumes its cited output instead of building a second, ungated search path."
       }
     ],
     "pass_1_disadvantage_dispositions": [

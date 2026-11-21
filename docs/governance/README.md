@@ -35,4 +35,5 @@ Recommended disposition: PR #43 becomes the first executable slice of #15's arch
 ## What is still owed
 
 - **Kernel work-board claim.** The procedure asks for a claim on `uniimente-kernel#96` before editing. This session can read the Kernel repository but not its issues, so no claim was posted. A collaboration receipt is in the PR #43 body instead.
+- **Live search: owed by no one here.** The Kernel research line (`foundry/research_line.py`, Kernel #136) already provides governed SearXNG search. An earlier draft of this record listed a WMI search adapter as a residual deficit. That was wrong: a second adapter would duplicate the Kernel's line and skip its ConsequenceGate.
 - **Buyer evidence.** None exists. A completed internal workflow is not buyer demand (founder, 2026-11-12).

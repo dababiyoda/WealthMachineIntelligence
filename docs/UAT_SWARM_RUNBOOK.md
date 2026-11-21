@@ -38,7 +38,9 @@ python -m src.swarm status
 
 The local model has no web access. On research stages, any URL it cites that does not appear in its input is removed.
 The governor's two-source rule then KILLs ideas the model could not verify.
-Live evidence therefore comes in through seeded opportunities, a workflow `ingest`, or a future SearXNG search adapter (a residual capability deficit, not yet built).
+Live evidence therefore comes in through seeded opportunities or a workflow `ingest`.
+For live search, use the Kernel's research line (`uniimente-kernel/foundry/research_line.py`, documented in its `docs/OPEN_SOURCE_RESEARCH_LINE.md`). It runs SearXNG on loopback, and each live query needs an exact grant through the Kernel's ConsequenceGate, because a search is external contact.
+The swarm does not run its own search adapter, since one would skip that gate.
 
 The paid Claude route is an explicit legacy opt-in, never a default:
 `pip install "anthropic>=2.1.0"`, then `UAT_MODEL_PROVIDER=anthropic` with credentials from `ANTHROPIC_API_KEY` or `ant auth login`.
