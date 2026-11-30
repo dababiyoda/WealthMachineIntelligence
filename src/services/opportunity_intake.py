@@ -21,12 +21,18 @@ Hardcoded guardrails (not configuration):
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
-from typing import Any, Dict, Optional
+from datetime import UTC, datetime
+from typing import Any
 from uuid import uuid4
 
 from src.network_my_networth.system import NetworkWealthEngine
 from src.services.adversarial import build_cases, severe_unresolved
+from src.services.underwriting_critics import (
+    adjudicate,
+    encode_findings,
+    guard_source_claim,
+    run_critics,
+)
 from src.services.venture_protocol import (
     FINANCE_EDUCATION_FLAG,
     LEGAL_RISK_FLAGS,
@@ -44,7 +50,7 @@ _URGENCY_MIN_SCORE = {"high": 0.5, "medium": 0.55, "low": 0.65}
 _MAX_SIGNALS = 5
 
 
-def packet_to_engine_payload(packet: Dict[str, Any]) -> Dict[str, Any]:
+def packet_to_engine_payload(packet: dict[str, Any]) -> dict[str, Any]:
     """Adapt a validated OpportunityPacket into the venture-loop payload."""
     urgency = packet["urgency"]
     impact = _URGENCY_IMPACT[urgency]
@@ -85,18 +91,18 @@ def packet_to_engine_payload(packet: Dict[str, Any]) -> Dict[str, Any]:
 class OpportunityIntakeService:
     """Validates packets, runs the venture loop, returns assessments."""
 
-    def __init__(self, engine: Optional[NetworkWealthEngine] = None) -> None:
+    def __init__(self, engine: NetworkWealthEngine | None = None) -> None:
         self.engine = engine or NetworkWealthEngine(
             rules=[NetworkWealthEngine.build_risk_rule()]
         )
-        self._assessments: Dict[str, Dict[str, Any]] = {}
-        self._by_packet: Dict[str, str] = {}
-        self._by_idempotency: Dict[str, str] = {}
+        self._assessments: dict[str, dict[str, Any]] = {}
+        self._by_packet: dict[str, str] = {}
+        self._by_idempotency: dict[str, str] = {}
 
     # ------------------------------------------------------------------ #
     # Evaluation
     # ------------------------------------------------------------------ #
-    def evaluate_packet(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+    def evaluate_packet(self, payload: dict[str, Any]) -> dict[str, Any]:
         """Synchronous evaluation (tests, scripts, CLIs)."""
         packet = validate_packet_wire(payload)
         report = self.engine.run_venture_sync(
@@ -104,7 +110,7 @@ class OpportunityIntakeService:
         )
         return self._finalize(packet, report)
 
-    async def evaluate_packet_async(self, payload: Dict[str, Any]) -> Dict[str, Any]:
+    async def evaluate_packet_async(self, payload: dict[str, Any]) -> dict[str, Any]:
         """Async evaluation for use inside a running event loop (FastAPI)."""
         packet = validate_packet_wire(payload)
         report = await self.engine.run_venture(
@@ -112,7 +118,7 @@ class OpportunityIntakeService:
         )
         return self._finalize(packet, report)
 
-    def _finalize(self, packet: Dict[str, Any], report: Dict[str, Any]) -> Dict[str, Any]:
+    def _finalize(self, packet: dict[str, Any], report: dict[str, Any]) -> dict[str, Any]:
         assessment = self._to_assessment(packet, report)
         validate_assessment_wire(assessment)
 
@@ -125,16 +131,16 @@ class OpportunityIntakeService:
         )
         return assessment
 
-    def get_idempotent(self, idempotency_key: str) -> Optional[Dict[str, Any]]:
+    def get_idempotent(self, idempotency_key: str) -> dict[str, Any] | None:
         """A repeated request with a known idempotency key returns the
         original assessment — the engine never runs twice for one intent."""
         assessment_id = self._by_idempotency.get(idempotency_key)
         return self._assessments.get(assessment_id) if assessment_id else None
 
-    def remember_idempotent(self, idempotency_key: str, assessment: Dict[str, Any]) -> None:
+    def remember_idempotent(self, idempotency_key: str, assessment: dict[str, Any]) -> None:
         self._by_idempotency[idempotency_key] = assessment["id"]
 
-    def get_assessment(self, assessment_id: str) -> Optional[Dict[str, Any]]:
+    def get_assessment(self, assessment_id: str) -> dict[str, Any] | None:
         found = self._assessments.get(assessment_id)
         if found is None:
             # Callers often only hold the packet id; resolve that too.
@@ -145,7 +151,7 @@ class OpportunityIntakeService:
     # ------------------------------------------------------------------ #
     # Mapping
     # ------------------------------------------------------------------ #
-    def _to_assessment(self, packet: Dict[str, Any], report: Dict[str, Any]) -> Dict[str, Any]:
+    def _to_assessment(self, packet: dict[str, Any], report: dict[str, Any]) -> dict[str, Any]:
         venture = report["venture"]
         score = float(venture["opportunity"]["opportunity_score"])
         alignment = float(venture["market"]["market_alignment"])
@@ -189,13 +195,26 @@ class OpportunityIntakeService:
         if finance:
             reasons.append("finance content must remain educational; no personalized advice")
 
+        # Six isolated role reviews are application data, never a vote creating
+        # authority. Their complete findings survive in wire-1.1-compatible
+        # versioned reasons envelopes, including failures and disagreements.
+        critic_outputs = run_critics(packet)
+        go_no_go, critic_reasons = adjudicate(packet, critic_outputs, go_no_go)
+        reasons.extend(critic_reasons)
+        reasons.extend(encode_findings(critic_outputs))
+        legal_critic = next(c for c in critic_outputs if c["critic_type"] == "legal_regulatory")
+        if legal_critic["kill_flags"]:
+            risk_level = "high"
+
         validation_plan = [step for step in [
-            packet["smallest_validation_action"],
-            "Draft landing-page copy and collect waitlist interest (no payment yet)",
-            "Run 3-5 buyer interviews from engaged repliers",
+            guard_source_claim(packet["smallest_validation_action"]),
+            "Prepare one bounded test with exact operator approval and a fixed observation window",
+            "Record substantive responses, objections, zero response and inconclusive outcomes",
         ] if step]
 
-        legal_readiness = "review_required" if (legal_flags or finance or legal_hold) else "standard"
+        legal_readiness = "review_required" if (
+            legal_flags or finance or legal_hold or legal_critic["kill_flags"]
+        ) else "standard"
 
         return {
             "id": str(uuid4()),
@@ -208,19 +227,21 @@ class OpportunityIntakeService:
             ),
             "risk_level": risk_level,
             "legal_readiness": legal_readiness,
-            "product_hypothesis": packet["possible_offer"] or packet["core_thesis"] or "unspecified",
+            "product_hypothesis": guard_source_claim(
+                packet["possible_offer"] or packet["core_thesis"] or "unspecified"
+            ),
             "pricing_hypothesis": (
                 f"${pricing:.2f} modeled price point; test willingness to pay before building"
             ),
             "validation_plan": validation_plan,
-            "monetization_paths": packet["monetization_paths"],
+            "monetization_paths": [guard_source_claim(path) for path in packet["monetization_paths"]],
             "recommended_next_action": (
                 validation_plan[0] if validation_plan else "gather evidence"
             ),
             "requires_human_approval": True,  # non-negotiable
             "reasons": reasons,
             "cases": cases,  # competing arguments, disagreement preserved
-            "created_at": datetime.now(timezone.utc).isoformat(),
+            "created_at": datetime.now(UTC).isoformat(),
             "schema_version": SCHEMA_VERSION,
         }
 
@@ -233,7 +254,7 @@ def _map_risk(engine_level: str) -> str:
     return "high"
 
 
-_SHARED_SERVICE: Optional[OpportunityIntakeService] = None
+_SHARED_SERVICE: OpportunityIntakeService | None = None
 
 
 def get_intake_service() -> OpportunityIntakeService:
@@ -243,14 +264,14 @@ def get_intake_service() -> OpportunityIntakeService:
     return _SHARED_SERVICE
 
 
-def set_intake_service(service: Optional[OpportunityIntakeService]) -> None:
+def set_intake_service(service: OpportunityIntakeService | None) -> None:
     global _SHARED_SERVICE
     _SHARED_SERVICE = service
 
 
 __all__ = [
     "OpportunityIntakeService",
-    "packet_to_engine_payload",
     "get_intake_service",
+    "packet_to_engine_payload",
     "set_intake_service",
 ]

@@ -30,7 +30,8 @@ def test_strong_opportunity_still_receives_bear_analysis(service):
     assessment = service.evaluate_packet(strong)
     cases = _cases_by_name(assessment)
 
-    assert assessment["go_no_go"] == "go"  # strong stays strong...
+    # Attractive statements are still not externally verified demand.
+    assert assessment["go_no_go"] == "needs_more_evidence"
     assert cases["bear"]["stance"] == "against"  # ...but the bear still speaks
     assert cases["bull"]["stance"] == "for"  # disagreement preserved, not averaged
     assert "do_nothing" in cases  # the mandatory comparison
