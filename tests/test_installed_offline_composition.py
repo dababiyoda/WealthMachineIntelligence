@@ -5,9 +5,9 @@ boundary. This is ASGI/subprocess evidence, never Docker or TCP evidence.
 """
 import json
 import os
-from pathlib import Path
 import subprocess
 import sys
+from pathlib import Path
 
 import pytest
 
@@ -58,6 +58,7 @@ packet = OpportunityPacket(id='offline-installed-operation', source='synthetic-f
 class Response:
     def __init__(self, response):
         self.headers, self.raw = dict(response.headers), response.content
+        self.status = response.status_code
     def read(self): return self.raw
     def __enter__(self): return self
     def __exit__(self, *exc): return False
@@ -111,7 +112,7 @@ def test_installed_real_composition_retains_result_across_processes(packaged_app
     evidence = []
     for mode in ('interrupt', 'normal', 'normal'):
         process = subprocess.run([sys.executable, '-u', '-c', SCRIPT, mode],
-            cwd=directory, env=environment, capture_output=True, text=True, timeout=30)
+            cwd=directory, env=environment, capture_output=True, text=True, timeout=30, check=False)
         assert process.returncode == (75 if mode == 'interrupt' else 0), process.stdout + process.stderr
         evidence.append(json.loads(next(line[9:] for line in process.stdout.splitlines()
                                         if line.startswith('EVIDENCE='))))
