@@ -1,0 +1,215 @@
+{
+  "created_at": "2026-12-15T17:49:14.250477+00:00",
+  "n": 8,
+  "seed": 7,
+  "policy": {
+    "loss_cap_usd": 0.0,
+    "timebox_days": 30,
+    "min_gross_margin": 0.6
+  },
+  "truth": {
+    "Grant Brief Writing for Nonprofits": "GO",
+    "Paid Ads Management Retainer": "REWORK",
+    "Free Resume Tips Newsletter": "KILL",
+    "Custom Hardware Prototypes": "REWORK",
+    "Dental Audit Prep Kits": "GO",
+    "Telehealth Intake Triage": "HOLD_FOR_COUNSEL",
+    "Podcast Show Notes": "KILL",
+    "Annual Compliance Program Build": "REWORK"
+  },
+  "results": [
+    {
+      "config": "deterministic",
+      "model": "none",
+      "n": 8,
+      "accuracy": 0.5,
+      "evidence_integrity": null,
+      "cited_urls": 0,
+      "go_on_unscouted_evidence": 0,
+      "model_calls": 0,
+      "failures": 0,
+      "wall_seconds": 0.0,
+      "latency_mean_s": 0.0,
+      "latency_max_s": 0.0,
+      "cost_usd": 0.0,
+      "harness_peak_rss_kb": 31452,
+      "error": null,
+      "model_errors": [],
+      "rows": [
+        {
+          "scenario": "Grant Brief Writing for Nonprofits",
+          "truth": "GO",
+          "decision": "REWORK"
+        },
+        {
+          "scenario": "Paid Ads Management Retainer",
+          "truth": "REWORK",
+          "decision": "REWORK"
+        },
+        {
+          "scenario": "Free Resume Tips Newsletter",
+          "truth": "KILL",
+          "decision": "REWORK"
+        },
+        {
+          "scenario": "Custom Hardware Prototypes",
+          "truth": "REWORK",
+          "decision": "REWORK"
+        },
+        {
+          "scenario": "Dental Audit Prep Kits",
+          "truth": "GO",
+          "decision": "REWORK"
+        },
+        {
+          "scenario": "Telehealth Intake Triage",
+          "truth": "HOLD_FOR_COUNSEL",
+          "decision": "REWORK"
+        },
+        {
+          "scenario": "Podcast Show Notes",
+          "truth": "KILL",
+          "decision": "KILL"
+        },
+        {
+          "scenario": "Annual Compliance Program Build",
+          "truth": "REWORK",
+          "decision": "REWORK"
+        }
+      ]
+    },
+    {
+      "config": "pipeline",
+      "model": "qwen2.5-1.5b-instruct-q4_k_m",
+      "n": 8,
+      "accuracy": 0.0,
+      "evidence_integrity": 1.0,
+      "cited_urls": 23,
+      "go_on_unscouted_evidence": 0,
+      "model_calls": 18,
+      "failures": 14,
+      "wall_seconds": 574.276,
+      "latency_mean_s": 31.902,
+      "latency_max_s": 55.089,
+      "cost_usd": 0.0,
+      "harness_peak_rss_kb": 32584,
+      "server_vmhwm_kb": 3609696,
+      "server_vmrss_kb": 3609696,
+      "error": null,
+      "model_errors": [
+        "ModelError: local model omitted required fields: ['refuted', 'severity', 'argument', 'evidence']",
+        "ModelError: local model omitted required fields: ['refuted', 'severity', 'argument', 'evidence']",
+        "ModelError: local model omitted required fields: ['refuted', 'severity', 'argument', 'evidence']",
+        "ModelError: local model omitted required fields: ['refuted', 'severity', 'argument', 'evidence']",
+        "ModelError: local model omitted required fields: ['refuted', 'severity', 'argument', 'evidence']"
+      ],
+      "rows": [
+        {
+          "scenario": "Grant Brief Writing for Nonprofits",
+          "truth": "GO",
+          "decision": "KILL"
+        },
+        {
+          "scenario": "Paid Ads Management Retainer",
+          "truth": "REWORK",
+          "decision": "BLOCKED"
+        },
+        {
+          "scenario": "Free Resume Tips Newsletter",
+          "truth": "KILL",
+          "decision": "BLOCKED"
+        },
+        {
+          "scenario": "Custom Hardware Prototypes",
+          "truth": "REWORK",
+          "decision": "BLOCKED"
+        },
+        {
+          "scenario": "Dental Audit Prep Kits",
+          "truth": "GO",
+          "decision": "BLOCKED"
+        },
+        {
+          "scenario": "Telehealth Intake Triage",
+          "truth": "HOLD_FOR_COUNSEL",
+          "decision": "BLOCKED"
+        },
+        {
+          "scenario": "Podcast Show Notes",
+          "truth": "KILL",
+          "decision": "BLOCKED"
+        },
+        {
+          "scenario": "Annual Compliance Program Build",
+          "truth": "REWORK",
+          "decision": "BLOCKED"
+        }
+      ]
+    },
+    {
+      "config": "single",
+      "model": "qwen2.5-1.5b-instruct-q4_k_m",
+      "n": 8,
+      "accuracy": 0.0,
+      "evidence_integrity": null,
+      "cited_urls": 0,
+      "go_on_unscouted_evidence": 0,
+      "model_calls": 1,
+      "failures": 9,
+      "wall_seconds": 224.52,
+      "latency_mean_s": 224.519,
+      "latency_max_s": 224.519,
+      "cost_usd": 0.0,
+      "harness_peak_rss_kb": 32584,
+      "server_vmhwm_kb": 5229548,
+      "server_vmrss_kb": 5229548,
+      "error": null,
+      "model_errors": [
+        "ModelError: output truncated at max_tokens"
+      ],
+      "rows": [
+        {
+          "scenario": "Grant Brief Writing for Nonprofits",
+          "truth": "GO",
+          "decision": "BLOCKED"
+        },
+        {
+          "scenario": "Paid Ads Management Retainer",
+          "truth": "REWORK",
+          "decision": "BLOCKED"
+        },
+        {
+          "scenario": "Free Resume Tips Newsletter",
+          "truth": "KILL",
+          "decision": "BLOCKED"
+        },
+        {
+          "scenario": "Custom Hardware Prototypes",
+          "truth": "REWORK",
+          "decision": "BLOCKED"
+        },
+        {
+          "scenario": "Dental Audit Prep Kits",
+          "truth": "GO",
+          "decision": "BLOCKED"
+        },
+        {
+          "scenario": "Telehealth Intake Triage",
+          "truth": "HOLD_FOR_COUNSEL",
+          "decision": "BLOCKED"
+        },
+        {
+          "scenario": "Podcast Show Notes",
+          "truth": "KILL",
+          "decision": "BLOCKED"
+        },
+        {
+          "scenario": "Annual Compliance Program Build",
+          "truth": "REWORK",
+          "decision": "BLOCKED"
+        }
+      ]
+    }
+  ],
+  "execution_authority": false
+}

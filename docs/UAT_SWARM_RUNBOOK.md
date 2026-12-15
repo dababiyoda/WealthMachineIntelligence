@@ -66,6 +66,8 @@ python -m src.swarm ingest runs/uat/<label>-dossier.json
 
 The ledger must sit on a private, persistent volume. **Never commit it to this public repository.**
 
+For unattended operation, use the supervisor instead of a bare cron line. It gives one instance only, crash resume on the same run id, graceful SIGTERM, a heartbeat, a disk guard and the kill switch. `deploy/install.sh` installs it as a systemd user timer or a launchd job, and enables nothing without `--enable`. To move the institution to another computer, use `python -m src.swarm.portable export|verify|import`. See `docs/PORTABLE_RUNTIME.md` for both, and `docs/HARDWARE_RECOMMENDATION.md` for measured model costs.
+
 ## Guards
 
 | Guard | Setting | Behaviour |
@@ -90,7 +92,7 @@ Implement `complete(system, task, schema, web) -> Completion` with a distinct `l
 ## Production checklist
 
 - [ ] Local model server bound to loopback with `OLLAMA_NO_CLOUD=1`; model weight license recorded
-- [ ] Local model quality benchmarked on one seeded cycle before scheduling (unmeasured so far)
+- [ ] Local model quality benchmarked before scheduling (`python -m src.swarm.benchmark`; first CPU measurements and the purchase rule in `docs/HARDWARE_RECOMMENDATION.md`)
 - [ ] `UAT_LEDGER_PATH` on a private persistent volume, backed up
 - [ ] Call ceiling sized to the hardware; if the Claude opt-in is used, budget reviewed against the first invoice
 - [ ] Kill switch tested (`UAT_SWARM_PAUSED=1 python -m src.swarm run ...` returns `stopped`)
