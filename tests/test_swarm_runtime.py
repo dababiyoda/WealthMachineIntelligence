@@ -208,3 +208,13 @@ def test_resume_keeps_the_blocked_reason(tmp_path):
     again = rt.run_cycle("c12", "f")
     req = json.loads(open(f"{again['railscout_outbox']}/dead-idea.json").read())
     assert "blocked in an earlier run" in req["research_questions"][0]
+
+
+def test_legal_clearance_is_not_produced_by_the_legal_red_team(tmp_path):
+    """Audit C2: whoever tried to refute lawfulness must not also clear it."""
+    store, rt = _runtime(tmp_path, [ScriptedClient("claude", script()), ScriptedClient("grok", script())],
+                         max_opportunities=1)
+    rt.run_cycle("c2", "f")
+    lineage = {o.stage: store.swarm.agents[o.agent_id].lineage for o in store.swarm.outcomes
+               if o.stage in ("red_legal", "legal")}
+    assert set(lineage) == {"red_legal", "legal"} and lineage["red_legal"] != lineage["legal"]

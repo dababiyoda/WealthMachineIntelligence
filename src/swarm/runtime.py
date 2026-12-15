@@ -11,7 +11,7 @@ One cycle:
     every idea that is not a GO (including ones the cycle could not reach)
     kept as a RailScout packet for the Idea Refinery.
 
-Production guards:
+Runtime guards (pre-AG0; not a production claim):
   * kill switch   UAT_SWARM_PAUSED=1 refuses to start a cycle
   * budget        a per-cycle USD ceiling; the next call is refused once spent
   * isolation     a stage failure (refusal, truncation, bad JSON) blocks that
@@ -317,7 +317,10 @@ class SwarmRuntime:
             ctx = f"Opportunity: {brief}\nDiligence: {json.dumps(analyst)}\nRed team: {json.dumps(red)}"
             offer = run("offer", f"{ctx}\nTime box: {self.config.timebox_days} days.")
             run("finance", f"{ctx}\nOffer: {json.dumps(offer)}\nCash cap: ${self.config.cash_cap_usd:.0f}.")
-            run("legal", f"{ctx}\nOffer: {json.dumps(offer)}")
+            # Audit C2: the legal red team must not also produce the legal clearance.
+            known = self.store.swarm.agents.get(agents["red_legal"])
+            red_legal_lineage = known.lineage if known else agents["red_legal"].split("-", 1)[1]
+            run("legal", f"{ctx}\nOffer: {json.dumps(offer)}", red_legal_lineage)
             run("gtm", f"Offer: {json.dumps(offer)}\nBuyer: {opp.get('buyer', '')}")
 
         if analyst["verdict"] == "not_viable":

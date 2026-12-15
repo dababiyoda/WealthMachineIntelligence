@@ -10,17 +10,17 @@ WMI owns no constitutional interpretation, and nothing here grants authority.
 | File | What it is |
 |---|---|
 | [`uat-intents.json`](uat-intents.json) | Eight founder intents from the master-plan conversation, each with a lifecycle state. |
-| [`DELIB-WMI-UAT-001.json`](DELIB-WMI-UAT-001.json) | The deliberation on PR #43: five roles, two strengthening passes, preserved dissent. Decision: `NEEDS_FOUNDER_DECISION`. |
+| [`DELIB-WMI-UAT-001.json`](DELIB-WMI-UAT-001.json) | The deliberation on PR #43: five roles, two strengthening passes, preserved dissent. Decision: `RETAIN` (founder ruling 2026-12-15, approved). |
 
 Both validate with the protocol's fail-closed checkers, `validate_intent_ledger.py` and `validate_deliberation.py`.
 
-## The open decision: two UAT designs in WMI
+## Decided 2026-12-15: two UAT designs converge
 
 Draft PR #15 (2026-07-18) specifies the Universally Adaptive Team as a twelve-parent-agent enterprise operating system for WMI. PR #43 (2026-10-22) implements the founder's later eight-role master plan as runnable code.
 
 Both target one intended effect. PR #43 was built before the required search of open PRs. This page records the overlap instead of letting two products grow.
 
-Recommended disposition: PR #43 becomes the first executable slice of #15's architecture. This is a recommendation, not a ruling. The founder names the canonical owner (intent `WMI-UAT-008`).
+**Ruling (founder, 2026-12-15):** converge. PR #43 is the first executable implementation of #15's specification, and #15's content is merged into #43. Canonical ownership and the items still owed are in [`UAT_CONVERGENCE.md`](UAT_CONVERGENCE.md); the independent audit is in [`UAT_CONVERGENCE_AUDIT.md`](UAT_CONVERGENCE_AUDIT.md). The table below is the pre-ruling mapping, kept for history.
 
 | PR #43 component | Maps to in PR #15 | Disposition |
 |---|---|---|
