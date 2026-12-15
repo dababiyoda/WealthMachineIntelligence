@@ -30,7 +30,7 @@ def test_run_uses_the_chosen_client_and_keeps_ideas(tmp_path, capsys, monkeypatc
     code, out = _main(capsys, "--db", str(tmp_path / "l.jsonl"), "run", "--focus", "clinics",
                       "--run-id", "cli1", "--out", str(tmp_path / "out"), "--model", "qwen3.5:4b")
     assert code == 0 and seen == {"provider": "local", "model": "qwen3.5:4b"}
-    assert len(out["missions"]) == 3 and out["kept_ideas"] == 1
+    assert len(out["missions"]) == 3 and out["kept_ideas"] == 3
     assert out["execution_authority"] is False
     code, status = _main(capsys, "--db", str(tmp_path / "l.jsonl"), "status")
     assert code == 0 and "cli1:dead-idea" in json.dumps(status)
@@ -70,7 +70,7 @@ def test_ingest_command_writes_brief_with_offer_and_queue(tmp_path, capsys):
     brief = open(out["brief_path"]).read()
     assert "**x**: Kit at $500" in brief and "email 10 clinics" in brief
     assert "(not designed)" in brief                            # the thin idea had no offer
-    assert out["kept_ideas"] == 1                               # only the non-GO idea is kept
+    assert out["kept_ideas"] == 2                               # every idea has a disposition
 
 
 # -- model route guards -----------------------------------------------------------
@@ -122,3 +122,14 @@ def test_env_settings_and_model_override(monkeypatch):
     assert override.model == "qwen3.5:4b" and override.timeout_seconds == 30.0
     with pytest.raises(ModelError):
         client_from_env("local", "gpt-oss:120b-cloud")      # an override cannot pick a cloud model
+
+
+def test_railscout_status_command(tmp_path, capsys, monkeypatch):
+    monkeypatch.setattr(model, "client_from_env", lambda p, m: ScriptedClient("local", script()))
+    _main(capsys, "--db", str(tmp_path / "l.jsonl"), "run", "--focus", "f", "--run-id", "s1",
+          "--out", str(tmp_path / "out"), "--railscout-returns", str(tmp_path / "returns"))
+    (tmp_path / "acks").mkdir()
+    code, out = _main(capsys, "railscout-status", "--acks", str(tmp_path / "acks"),
+                      "--out", str(tmp_path / "out"))
+    assert code == 0 and out["delivery"]["sent"] == 3 and out["delivery"]["acknowledged"] == 0
+    assert out["execution_authority"] is False

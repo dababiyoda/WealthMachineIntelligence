@@ -35,6 +35,7 @@ from src.services.uat_governor import govern
 from src.services.uat_missions import TRANSITIONS
 from src.services.uat_store import UATStore
 
+from .feedback import Knowledge, consume_returns
 from .model import ModelClient, ModelError
 from .railscout import handoff
 from .roles import RED_STAGES, STAGES, system_prompt
@@ -59,6 +60,7 @@ class RuntimeConfig:
     cycle_budget_usd: float = 25.0       # model + search spend per cycle
     max_model_calls: int = 60            # local inference is free of fees, not of resources
     out_dir: str = "runs/uat"
+    railscout_returns_dir: str | None = None   # RailScout refinements to learn from
 
 
 def _slug(text: str) -> str:
@@ -113,7 +115,21 @@ class SwarmRuntime:
         now = now or datetime.now(timezone.utc)
         os.makedirs(self.config.out_dir, exist_ok=True)
 
-        opportunities, scout_agent, scout_cost = self._scout(run_id, focus, now)
+        feedback = (consume_returns(self.config.out_dir, self.config.railscout_returns_dir, now)
+                    if self.config.railscout_returns_dir else None)
+        knowledge = Knowledge(self.config.out_dir)
+        seeds = self._seeds(run_id, knowledge)
+        scouted, scout_agent, scout_cost = self._scout(run_id, focus, now, knowledge)
+        seeded = {_slug(o["name"]) for o in seeds}
+        suppressed, opportunities = [], list(seeds)
+        for opp in scouted:
+            if _slug(opp["name"]) in seeded:
+                continue                                 # the refined version replaces it
+            prior = knowledge.known_dead_end(opp, run_id)
+            if prior:
+                suppressed.append((opp, prior))
+            else:
+                opportunities.append(opp)
         results, blocked, stopped = [], [], None
         for opp in opportunities[: self.config.max_opportunities]:
             mission_id = f"{run_id}:{_slug(opp['name'])}"
@@ -132,7 +148,9 @@ class SwarmRuntime:
         any_go = any(r["decision"] == GO for r in results)
         if scout_agent:
             self._outcome(scout_agent, f"{run_id}:scout", "scout", any_go, scout_cost, now)
-        kept = self._keep_ideas(run_id, opportunities, results, blocked, stopped, now)
+        kept = self._keep_ideas(run_id, opportunities, results, blocked, stopped, now, suppressed)
+        knowledge.remember_rejections(kept["kept"])
+        knowledge.mark_seeds_used([o["lineage"]["refinement_id"] for o in seeds], run_id)
         brief = self._write_brief(run_id, focus, results, blocked, stopped, kept)
         return {"run_id": run_id, "missions": [r["mission_id"] for r in results],
                 "ranked_go": [r["mission_id"] for r in
@@ -140,10 +158,24 @@ class SwarmRuntime:
                                      key=lambda r: r["leverage"], reverse=True)],
                 "blocked": blocked, "stopped": stopped, "spent_usd": round(self.spent_usd, 4),
                 "brief_path": brief, "railscout_outbox": kept["outbox"],
-                "kept_ideas": len(kept["kept"]), "execution_authority": False}
+                "kept_ideas": len(kept["kept"]),
+                "seeded": [f"{run_id}:{_slug(o['name'])}" for o in seeds],
+                "suppressed": [_slug(o["name"]) for o, _ in suppressed],
+                "railscout_feedback": feedback, "execution_authority": False}
+
+    def _seeds(self, run_id: str, knowledge: Knowledge) -> list[dict]:
+        """RailScout's strengthened ideas for this run, fixed at first start so a resume reuses them."""
+        cache = os.path.join(self.config.out_dir, f"{_slug(run_id)}-seeds.json")
+        if os.path.exists(cache):
+            with open(cache, encoding="utf-8") as fh:
+                return json.load(fh)
+        seeds = [s["opportunity"] for s in knowledge.pending_seeds()]
+        with open(cache, "w", encoding="utf-8") as fh:
+            json.dump(seeds, fh, indent=2)
+        return seeds
 
     def _keep_ideas(self, run_id: str, opportunities: list, results: list, blocked: list,
-                    stopped: str | None, now: datetime) -> dict:
+                    stopped: str | None, now: datetime, suppressed: list = ()) -> dict:
         """Hand every non-GO idea to the RailScout outbox, in scout order.
 
         Covers ideas decided this run, ideas decided by an earlier run of the
@@ -160,13 +192,13 @@ class SwarmRuntime:
             verdict = decided.get(mission_id) or self._saved_verdict(mission_id)
             if verdict is None:
                 earlier = self.store.record.missions.get(mission_id)
+                was_blocked = earlier is not None and earlier.state == "BLOCKED"
                 reason = (why_blocked.get(mission_id)
-                          or ("blocked in an earlier run of this cycle"
-                              if earlier and earlier.state == "BLOCKED" else None)
+                          or ("blocked in an earlier run of this cycle" if was_blocked else None)
                           or (f"cycle stopped before review: {stopped}" if stopped else None)
                           or "scouted but not yet validated (cycle capacity)")
-                verdict = {"decision": "UNREVIEWED", "decision_verb": "UNREVIEWED",
-                           "reasons": [reason]}
+                kind = "BLOCKED" if mission_id in why_blocked or was_blocked else "UNREVIEWED"
+                verdict = {"decision": kind, "decision_verb": kind, "reasons": [reason]}
             r = decided.get(mission_id) or {}
             decisions.append({"name": name, "decision": verdict["decision"],
                               "decision_verb": verdict["decision_verb"],
@@ -175,8 +207,15 @@ class SwarmRuntime:
                          + [{"url": u} for u in r.get("evidence", [])]})
             full.append({"name": name, "scout": opp, "offer": r.get("offer"),
                          "finance": r.get("finance")})
+        for opp, prior in suppressed:
+            name = _slug(opp["name"])
+            decisions.append({"name": name, "decision": "SUPPRESSED", "decision_verb": "SUPPRESSED",
+                              "reasons": [f"known negative evidence ({prior['message_id']}) and no new "
+                                          f"source: {'; '.join(prior['reasons'])}"]})
+            opps.append({"name": name, "evidence": opp.get("evidence", [])})
+            full.append({"name": name, "scout": opp})
         return handoff(_slug(run_id), {"decisions": decisions}, {"opportunities": opps},
-                       full, self.config.out_dir, now)
+                       full, self.config.out_dir, now, mission_prefix=run_id)
 
     def _saved_verdict(self, mission_id: str) -> dict | None:
         path = os.path.join(self.config.out_dir, _slug(mission_id), "governor.json")
@@ -185,13 +224,21 @@ class SwarmRuntime:
         with open(path, encoding="utf-8") as fh:
             return json.load(fh)
 
-    def _scout(self, run_id: str, focus: str, now: datetime):
+    def _scout(self, run_id: str, focus: str, now: datetime, knowledge: Knowledge | None = None):
         cache = os.path.join(self.config.out_dir, f"{_slug(run_id)}-scout.json")
         if os.path.exists(cache):
             with open(cache, encoding="utf-8") as fh:
                 return json.load(fh)["opportunities"], None, 0.0
         task = (f"FOCUS: {focus}\nCash cap: ${self.config.cash_cap_usd:.0f}. "
                 f"Time box to first paid delivery: {self.config.timebox_days} days.")
+        if knowledge and knowledge.negative:
+            dead = "; ".join(f"{k} ({'; '.join(v['reasons'])[:120]})"
+                             for k, v in sorted(knowledge.negative.items())[:20])
+            task += f"\nKnown dead ends (propose again only with new evidence): {dead}"
+        if knowledge and knowledge.mechanisms:
+            mech = "; ".join(m.get("name", "") for m in list(knowledge.mechanisms.values())[:20])
+            task += f"\nMechanisms retained from earlier cycles: {mech}"
+
         agent, data, cost = self._call("scout", run_id, task, now)
         with open(cache, "w", encoding="utf-8") as fh:
             json.dump(data, fh, indent=2)

@@ -221,32 +221,131 @@
     {
       "intent_id": "WMI-UAT-008",
       "title": "Two UAT designs in WMI",
-      "statement": "Draft PR #15 (2026-07-18) specifies the Universally Adaptive Team as a twelve-parent-agent enterprise operating system for WMI; PR #43 (2026-10-22) implements the founder's later eight-role master plan as runnable code. Both claim the same intended effect.",
-      "source": "Founder chat in session session_012idQXWUrVAMHPo3iZpSfmv (summarized, not verbatim; chat text is intent evidence, not founder authentication)",
+      "statement": "Draft PR #15 (2026-07-18) specifies the Universally Adaptive Team as a twelve-parent-agent enterprise operating system for WMI; PR #43 (2026-10-22) implements the founder's later eight-role master plan as runnable code. Both claim the same intended effect. Founder ruling 2026-12-15: converge them. #43 proceeds as the first executable implementation of #15, subject to architectural compatibility, independent review and repository governance.",
+      "source": "Founder chat in session session_012idQXWUrVAMHPo3iZpSfmv, 2026-12-15 (pasted founder directive; chat text is intent evidence, not founder authentication)",
       "source_location": "github.com/dababiyoda/WealthMachineIntelligence/pull/15 and /pull/43",
-      "source_date_or_version": "2026-11-13",
-      "status": "conflicted",
-      "authority_level": "unknown",
+      "source_date_or_version": "2026-12-15",
+      "status": "active",
+      "authority_level": "active_requirement",
       "consequence_class": "material",
-      "intended_outcome": "One canonical UAT owner, with the other's useful mechanisms integrated and the rest dispositioned.",
+      "intended_outcome": "One institution, one cumulative intelligence, one constitutional authority: #15's strongest mechanisms brought into #43, duplication with Kernel contracts removed, contradictions resolved, canonical ownership recorded.",
       "affected_systems": [
         "WealthMachineIntelligence"
       ],
       "rationale": "Kernel START_HERE: search open PRs for the same effect before implementing; founder 2026-11-11: every substantial component gets a documented disposition. PR #43 was built before this search.",
       "conflicts": [
-        "PR #15 spec/uat/v1 vs PR #43 src/services/uat_*.py and src/swarm/"
+        "PR #15 spec/uat/v1 vs PR #43 src/services/uat_*.py and src/swarm/ (resolution in progress, see docs/governance/UAT_CONVERGENCE.md)"
       ],
       "evidence_refs": [
         "docs/governance/DELIB-WMI-UAT-001.json"
       ],
       "implementation_refs": [],
       "owner": "Alfonso Lopez decides; WMI maintainers implement",
-      "next_review_trigger": "Founder or integration owner rules on canonical ownership.",
-      "unresolved_questions": [
-        "Is #15's specification the canonical design with #43 as its first executable slice, or does the later master plan supersede #15?"
-      ],
+      "next_review_trigger": "Convergence changes land in #43 and pass independent review; #15's author is told its content was carried forward.",
+      "unresolved_questions": [],
       "created_at": "2026-11-13T13:00:00Z",
-      "updated_at": "2026-11-13T13:00:00Z"
+      "updated_at": "2026-12-15T18:00:00Z"
+    },
+    {
+      "intent_id": "WMI-UAT-009",
+      "title": "RailScout closed refinement loop",
+      "statement": "RailScout is UNIIMENTE's research, invention and idea-refinement organ, not a disposal destination. Every idea gets an accountable disposition; the refinery absorbs, deconstructs, challenges, researches, mutates, recombines, validates, strengthens and reintegrates; negative evidence and reconsideration conditions are kept; delivery is durable, acknowledged, deduplicated, recoverable, provenanced and independently verified; an idea must be shown to return stronger and change a later UAT decision.",
+      "source": "Founder chat in session session_012idQXWUrVAMHPo3iZpSfmv, 2026-12-15 (pasted founder directive; chat text is intent evidence, not founder authentication)",
+      "source_location": "PR #43 session chat",
+      "source_date_or_version": "2026-12-15",
+      "status": "active",
+      "authority_level": "active_requirement",
+      "consequence_class": "material",
+      "intended_outcome": "Writing an outbox is not sufficient: the receiving machinery, refinement process and feedback loop are demonstrated together.",
+      "affected_systems": [
+        "WealthMachineIntelligence",
+        "RAILSCOUT",
+        "uniimente-kernel"
+      ],
+      "rationale": "Founder directive of 2026-12-15 deciding the four blockers named in PR #43.",
+      "conflicts": [],
+      "evidence_refs": [
+        "docs/RAILSCOUT_LOOP_CONTRACT.md"
+      ],
+      "implementation_refs": [],
+      "owner": "Alfonso Lopez decides; WMI and organ maintainers implement",
+      "next_review_trigger": "Founder review of the demonstration cycle in PR #43.",
+      "unresolved_questions": [],
+      "created_at": "2026-12-15T18:00:00Z",
+      "updated_at": "2026-12-15T18:00:00Z"
+    },
+    {
+      "intent_id": "WMI-UAT-010",
+      "title": "Commercial machinery before company setup",
+      "statement": "Build and exercise the full commercial lifecycle (discovery to reinvestment) with consequence-inert environments, synthetic transactions, simulated customers and test-mode payments. Do not register entities, contact prospects, activate payment collection or spend money without authorization. Search continuously for large recurring value behind broken systems, low capital, high margin and recurring revenue, compounding advantage, and control-layer positions (source of truth, eligibility, routing, settlement).",
+      "source": "Founder chat in session session_012idQXWUrVAMHPo3iZpSfmv, 2026-12-15 (pasted founder directive; chat text is intent evidence, not founder authentication)",
+      "source_location": "PR #43 session chat",
+      "source_date_or_version": "2026-12-15",
+      "status": "active",
+      "authority_level": "active_requirement",
+      "consequence_class": "material",
+      "intended_outcome": "A rehearsed lifecycle that leaves reusable SOPs and capabilities, plus a precise authorization package for the founder.",
+      "affected_systems": [
+        "WealthMachineIntelligence"
+      ],
+      "rationale": "Founder directive of 2026-12-15 deciding the four blockers named in PR #43.",
+      "conflicts": [],
+      "evidence_refs": [],
+      "implementation_refs": [],
+      "owner": "Alfonso Lopez decides; WMI and organ maintainers implement",
+      "next_review_trigger": "Founder review of the demonstration cycle in PR #43.",
+      "unresolved_questions": [],
+      "created_at": "2026-12-15T18:00:00Z",
+      "updated_at": "2026-12-15T18:00:00Z"
+    },
+    {
+      "intent_id": "WMI-UAT-011",
+      "title": "Portable runtime toward a first computational body",
+      "statement": "The runtime migrates between local models, authorized cloud models, computers and future infrastructure without losing identity, memory, pending missions or constitutional constraints. Benchmark for maximum useful intelligence per unit of capital, computation, risk and human attention, not loyalty to local models. Recommend hardware from measured requirements; assume no machine is bought.",
+      "source": "Founder chat in session session_012idQXWUrVAMHPo3iZpSfmv, 2026-12-15 (pasted founder directive; chat text is intent evidence, not founder authentication)",
+      "source_location": "PR #43 session chat",
+      "source_date_or_version": "2026-12-15",
+      "status": "active",
+      "authority_level": "active_requirement",
+      "consequence_class": "material",
+      "intended_outcome": "Installation, scheduling, supervision, recovery, shutdown and migration tested against model loss, crashes, interruption, budget exhaustion and restarts.",
+      "affected_systems": [
+        "WealthMachineIntelligence"
+      ],
+      "rationale": "Founder directive of 2026-12-15 deciding the four blockers named in PR #43.",
+      "conflicts": [],
+      "evidence_refs": [],
+      "implementation_refs": [],
+      "owner": "Alfonso Lopez decides; WMI and organ maintainers implement",
+      "next_review_trigger": "Founder review of the demonstration cycle in PR #43.",
+      "unresolved_questions": [],
+      "created_at": "2026-12-15T18:00:00Z",
+      "updated_at": "2026-12-15T18:00:00Z"
+    },
+    {
+      "intent_id": "WMI-UAT-012",
+      "title": "Functional morphogenesis and graduation authority",
+      "statement": "UAT becomes an organized commercial workforce: heterogeneous contributors (Claude, ChatGPT, Kimi, Grok, local models, algorithms, tools, later humans) cooperate, challenge and are selected by evidence; a missing capability is identified, sourced, built only as residual deficit, verified, registered, and the mission resumes within authority. Complexity must earn its existence against simpler baselines. Engineering completeness is not permission for public deployment; only the founder authorizes graduation.",
+      "source": "Founder chat in session session_012idQXWUrVAMHPo3iZpSfmv, 2026-12-15 (pasted founder directive; chat text is intent evidence, not founder authentication)",
+      "source_location": "PR #43 session chat",
+      "source_date_or_version": "2026-12-15",
+      "status": "active",
+      "authority_level": "active_requirement",
+      "consequence_class": "material",
+      "intended_outcome": "Measured comparisons against simpler alternatives; capability registry; no public deployment without founder graduation.",
+      "affected_systems": [
+        "WealthMachineIntelligence",
+        "uniimente-kernel"
+      ],
+      "rationale": "Founder directive of 2026-12-15 deciding the four blockers named in PR #43.",
+      "conflicts": [],
+      "evidence_refs": [],
+      "implementation_refs": [],
+      "owner": "Alfonso Lopez decides; WMI and organ maintainers implement",
+      "next_review_trigger": "Founder review of the demonstration cycle in PR #43.",
+      "unresolved_questions": [],
+      "created_at": "2026-12-15T18:00:00Z",
+      "updated_at": "2026-12-15T18:00:00Z"
     }
   ]
 }

@@ -1,14 +1,14 @@
-"""Keep every idea: hand non-GO opportunities to RailScout for the Idea Refinery.
+"""Every idea gets an accountable disposition, delivered to RailScout.
 
-A KILL, PARK or RECONFIGURE is a verdict on one design at one moment, not
-on the underlying failure. Each one is converted into a Kernel-valid
-OpportunityPacket (the wire both RailScout and the DALEOBANKS Idea
-Refinery speak) plus a research request naming exactly what RailScout must
-find before the idea is worth another cycle. Packets are written to an
-outbox; delivery to RailScout is a separate, authorised step.
+RailScout is UNIIMENTE's research and refinement organ, not a disposal
+destination. Every scouted idea, accepted or not, becomes one
+`uat.idea_disposition.v1` message (docs/RAILSCOUT_LOOP_CONTRACT.md): the
+verdict, the reasons, the conditions under which it deserves another cycle,
+the research questions, the UAT seed, a Kernel-valid OpportunityPacket and
+its provenance. Accepted ideas go too, so their mechanisms are kept.
 
-Packet ids are deterministic per (run, opportunity), so re-running the
-hand-off never duplicates an idea.
+Message ids are deterministic per (run, idea) and files are written
+atomically, so redelivery is safe and the receiver deduplicates.
 """
 
 from __future__ import annotations
@@ -60,13 +60,62 @@ def _packet(run: str, decision: dict, opp: dict, full: dict, now: datetime) -> d
     return validate_contract(packet, "opportunity-packet")
 
 
-def handoff(run: str, gov: dict, dossier: dict, full: list, out_dir: str,
-            now: datetime | None = None) -> dict:
-    """Write one packet + research request per non-GO idea; return the index.
+DISPOSITION = {"GO": "ACCEPTED", "KILL": "REJECTED", "HOLD_FOR_COUNSEL": "DEFERRED",
+               "REWORK": "RECONFIGURE", "BLOCKED": "BLOCKED", "UNREVIEWED": "UNREVIEWED",
+               "SUPPRESSED": "SUPPRESSED"}
 
-    A decision may be UNREVIEWED: an idea the cycle scouted but never
-    finished. It is kept like any other non-GO idea.
-    """
+_RECONSIDER = (
+    ("distinct sources", "at least two independent sources confirm the demand"),
+    ("red team refuted", "new evidence answers the red-team refutations"),
+    ("critical refutation", "the critical refutation is answered by evidence"),
+    ("gross margin", "unit cost falls or price rises enough to clear the margin floor"),
+    ("no price", "a priced offer is designed"),
+    ("exceeds cap", "the worst-case loss fits inside the cash cap"),
+    ("time box", "first delivery fits inside the time box"),
+    ("legal:", "counsel clears the legal flag"),
+    ("passive capital", "securities counsel approves an exemption"),
+    ("model declined", "a model or reviewer completes the failed stage"),
+    ("blocked", "the blocked stage completes"),
+    ("capacity", "the cycle has capacity to review it"),
+    ("cycle stopped", "budget or call capacity is available"),
+    ("negative evidence", "its recorded reconsideration condition is met"),
+)
+
+
+def reconsider_when(reasons: list[str]) -> list[str]:
+    out = []
+    for r in reasons:
+        low = r.lower()
+        hit = next((c for k, c in _RECONSIDER if k in low), f"this no longer holds: {r}")
+        if hit not in out:
+            out.append(hit)
+    return out
+
+
+def _write_atomic(path: str, data) -> None:
+    tmp = f"{path}.tmp-{os.getpid()}"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(data, fh, indent=2, sort_keys=True)
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.replace(tmp, path)
+
+
+def _seed(name: str, scout: dict, opp: dict) -> dict:
+    keys = ("one_liner", "buyer", "recurring_paid_problem", "edge", "why_now", "lineage")
+    seed = {"name": scout.get("name") or name, **{k: scout[k] for k in keys if k in scout}}
+    seen, evidence = set(), []
+    for e in list(scout.get("evidence", [])) + list(opp.get("evidence", [])):
+        if e.get("url") and e["url"] not in seen:
+            seen.add(e["url"])
+            evidence.append({"url": e["url"], "claim": e.get("claim", "")})
+    seed["evidence"] = evidence
+    return seed
+
+
+def handoff(run: str, gov: dict, dossier: dict, full: list, out_dir: str,
+            now: datetime | None = None, mission_prefix: str | None = None) -> dict:
+    """Write one disposition message per idea, whatever its outcome; return the index."""
     now = now or datetime.now(timezone.utc)
     by_name = {f["name"]: f for f in full}
     opps = {o["name"]: o for o in dossier["opportunities"]}
@@ -74,22 +123,35 @@ def handoff(run: str, gov: dict, dossier: dict, full: list, out_dir: str,
     os.makedirs(outbox, exist_ok=True)
     index = []
     for d in gov["decisions"]:
-        if d["decision"] == "GO":
-            continue
-        packet = _packet(run, d, opps.get(d["name"], {}), by_name.get(d["name"], {}), now)
-        request = {
-            "packet_id": packet["packet_id"], "idea": d["name"], "verdict": d["decision_verb"],
-            "route": "RailScout -> Idea Refinery (DALEOBANKS) -> WealthMachine",
-            "research_questions": [f"Resolve or route around: {r}" for r in d["reasons"]]
-            + ["Find the strongest existing competitor and its price.",
-               "Find one buyer segment for whom this blocker does not apply."],
-            "packet": packet, "execution_authority": False,
+        disposition = DISPOSITION.get(d["decision"], d["decision"])
+        f, opp = by_name.get(d["name"], {}), opps.get(d["name"], {})
+        packet = _packet(run, d, opp, f, now)
+        scout = f.get("scout") or {}
+        reasons = list(d.get("reasons") or [])
+        message = {
+            "message_type": "uat.idea_disposition.v1",
+            "message_id": packet["packet_id"], "packet_id": packet["packet_id"],
+            "idea": d["name"], "disposition": disposition, "verdict": d["decision_verb"],
+            "reasons": reasons,
+            "reconsider_when": [] if disposition == "ACCEPTED" else reconsider_when(reasons),
+            "research_questions": ([f"Resolve or route around: {r}" for r in reasons]
+                                   + ["Find the strongest existing competitor and its price.",
+                                      "Find one buyer segment for whom this blocker does not apply."])
+            if disposition != "ACCEPTED" else
+            ["Which mechanism made this pass, and where else does it transfer?"],
+            "opportunity": _seed(d["name"], scout, opp),
+            "packet": packet,
+            "provenance": {"organ": "wealthmachine/uat", "run": run,
+                           "mission_id": f"{mission_prefix or run}:{d['name']}",
+                           "created_at": packet["created_at"],
+                           "lineage": (scout.get("lineage") or {}).get("parent_message_id")},
+            "data_class": "internal", "retention_days": 365,
+            "route": "RailScout refinery -> UAT next cycle", "execution_authority": False,
         }
         path = os.path.join(outbox, f"{d['name']}.json")
-        with open(path, "w", encoding="utf-8") as fh:
-            json.dump(request, fh, indent=2)
-        index.append({"idea": d["name"], "verdict": d["decision_verb"],
-                      "packet_id": packet["packet_id"], "path": path})
-    with open(os.path.join(outbox, "index.json"), "w", encoding="utf-8") as fh:
-        json.dump(index, fh, indent=2)
+        _write_atomic(path, message)
+        index.append({"idea": d["name"], "disposition": disposition, "verdict": d["decision_verb"],
+                      "message_id": packet["packet_id"], "packet_id": packet["packet_id"],
+                      "path": path})
+    _write_atomic(os.path.join(outbox, "index.json"), index)
     return {"outbox": outbox, "kept": index, "execution_authority": False}

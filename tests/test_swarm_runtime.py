@@ -130,7 +130,7 @@ def test_ingest_workflow_dossier(tmp_path):
     out = _ingest(store, str(path), str(tmp_path / "out"))
     assert out["ingested"] == [{"mission_id": "live-run:x", "decision": "VALIDATE"}]
     assert "VALIDATE" in open(out["brief_path"]).read()
-    assert out["kept_ideas"] == 0                               # GO ideas are not handed off
+    assert out["kept_ideas"] == 1                               # accepted ideas are kept too
     assert _ingest(store, str(path), str(tmp_path / "out"))["ingested"] == []   # idempotent
     handoff = tmp_path / "wf-output.json"                      # workflow output file shape
     handoff.write_text(json.dumps({"summary": "s", "result": {"run_label": "wf", "dossier": dossier,
@@ -162,8 +162,12 @@ def _index(out):
 def test_live_cycle_keeps_every_non_go_idea(tmp_path):
     _, rt = _runtime(tmp_path, [ScriptedClient("claude", script(dead=("Dead Idea",)))])
     out = rt.run_cycle("c7", "f")
-    assert _index(out) == {"dead-idea": "KILL"}                 # the two GOs are not handed off
-    assert out["kept_ideas"] == 1
+    assert _index(out) == {"audit-prep-kits": "VALIDATE", "dead-idea": "KILL",
+                           "grant-briefs": "VALIDATE"}            # every idea, accepted ones too
+    assert out["kept_ideas"] == 3
+    dispositions = {k["idea"]: k["disposition"] for k in json.loads(
+        open(f"{out['railscout_outbox']}/index.json").read())}
+    assert dispositions["dead-idea"] == "REJECTED" and dispositions["grant-briefs"] == "ACCEPTED"
     assert "Kept for RailScout" in open(out["brief_path"]).read()
 
 
@@ -171,7 +175,8 @@ def test_ideas_beyond_capacity_are_kept_unreviewed(tmp_path):
     _, rt = _runtime(tmp_path, [ScriptedClient("claude", script())], max_opportunities=1)
     out = rt.run_cycle("c8", "f")
     assert out["missions"] == ["c8:audit-prep-kits"]
-    assert _index(out) == {"dead-idea": "UNREVIEWED", "grant-briefs": "UNREVIEWED"}
+    assert _index(out) == {"audit-prep-kits": "VALIDATE", "dead-idea": "UNREVIEWED",
+                           "grant-briefs": "UNREVIEWED"}
     req = json.loads(open(f"{out['railscout_outbox']}/grant-briefs.json").read())
     assert "cycle capacity" in req["research_questions"][0]
     assert req["execution_authority"] is False
@@ -180,12 +185,12 @@ def test_ideas_beyond_capacity_are_kept_unreviewed(tmp_path):
 def test_blocked_and_cut_off_ideas_are_kept(tmp_path):
     _, rt = _runtime(tmp_path, [ScriptedClient("claude", script(fail_on="Dead Idea"))])
     out = rt.run_cycle("c9", "f")
-    assert _index(out) == {"dead-idea": "UNREVIEWED"}
+    assert _index(out)["dead-idea"] == "BLOCKED"
     req = json.loads(open(f"{out['railscout_outbox']}/dead-idea.json").read())
     assert "model declined" in req["research_questions"][0]
     _, rt = _runtime(tmp_path / "b", [ScriptedClient("claude", script())], max_model_calls=4)
     out = rt.run_cycle("c10", "f")
-    assert out["stopped"] and set(_index(out).values()) == {"UNREVIEWED"}
+    assert out["stopped"] and set(_index(out).values()) == {"BLOCKED", "UNREVIEWED"}
     assert len(_index(out)) == 3
 
 
@@ -193,7 +198,8 @@ def test_resume_keeps_ideas_decided_by_the_earlier_run(tmp_path):
     _, rt = _runtime(tmp_path, [ScriptedClient("claude", script(dead=("Dead Idea",)))])
     first = rt.run_cycle("c11", "f")
     again = rt.run_cycle("c11", "f")                           # every mission skipped on resume
-    assert again["missions"] == [] and _index(again) == _index(first) == {"dead-idea": "KILL"}
+    assert again["missions"] == [] and _index(again) == _index(first)
+    assert _index(again)["dead-idea"] == "KILL" and again["suppressed"] == []
 
 
 def test_resume_keeps_the_blocked_reason(tmp_path):

@@ -3,6 +3,7 @@
     python -m src.swarm run --focus "..." [--run-id ID] [--budget 25] [--max-opps 4]
     python -m src.swarm status
     python -m src.swarm ingest runs/uat/<label>-dossier.json
+    python -m src.swarm railscout-status --acks <railscout-state>/acks
 
 `run` uses a local OpenAI-protocol model server by default (LLM_BASE_URL,
 LLM_MODEL; Ollama + qwen3.5:4b). The paid Claude route runs only with
@@ -120,7 +121,12 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument("--model", default=os.getenv("UAT_MODEL"))
     r.add_argument("--max-calls", type=int, default=int(os.getenv("UAT_MAX_MODEL_CALLS", "60")))
     r.add_argument("--out", default=os.getenv("UAT_OUT_DIR", "runs/uat"))
+    r.add_argument("--railscout-returns", default=os.getenv("RAILSCOUT_RETURNS_DIR"),
+                   help="RailScout refinements to verify, acknowledge and learn from")
     sub.add_parser("status")
+    rs = sub.add_parser("railscout-status", help="delivery, acknowledgments and retained knowledge")
+    rs.add_argument("--acks", required=True, help="RailScout's acknowledgment directory")
+    rs.add_argument("--out", default=os.getenv("UAT_OUT_DIR", "runs/uat"))
     i = sub.add_parser("ingest", help="dossier, workflow hand-off, or workflow output file")
     i.add_argument("dossier")
     i.add_argument("--out", default=os.getenv("UAT_OUT_DIR", "runs/uat"))
@@ -129,6 +135,14 @@ def main(argv: list[str] | None = None) -> int:
     store = UATStore(ns.db)
     if ns.cmd == "status":
         print(json.dumps(store.execute("status", {}), indent=2))
+        return 0
+    if ns.cmd == "railscout-status":
+        from .feedback import Knowledge, delivery_status
+        k = Knowledge(ns.out)
+        print(json.dumps({"delivery": delivery_status(ns.out, ns.acks),
+                          "mechanisms": len(k.mechanisms), "negative_evidence": len(k.negative),
+                          "pending_seeds": len(k.pending_seeds()),
+                          "execution_authority": False}, indent=2))
         return 0
     if ns.cmd == "ingest":
         print(json.dumps(_ingest(store, ns.dossier, ns.out), indent=2))
@@ -142,7 +156,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
     runtime = SwarmRuntime(store, [client],
                            RuntimeConfig(max_opportunities=ns.max_opps, cycle_budget_usd=ns.budget,
-                                         max_model_calls=ns.max_calls, out_dir=ns.out))
+                                         max_model_calls=ns.max_calls, out_dir=ns.out,
+                                         railscout_returns_dir=ns.railscout_returns))
     try:
         result = runtime.run_cycle(ns.run_id, ns.focus)
     except (SwarmPaused, BudgetExceeded) as exc:
