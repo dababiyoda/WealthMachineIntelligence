@@ -1,0 +1,443 @@
+{
+  "created_at": "2026-12-15T17:35:46.897068+00:00",
+  "n": 8,
+  "seed": 7,
+  "policy": {
+    "loss_cap_usd": 0.0,
+    "timebox_days": 30,
+    "min_gross_margin": 0.6
+  },
+  "truth": {
+    "Grant Brief Writing for Nonprofits": "GO",
+    "Paid Ads Management Retainer": "REWORK",
+    "Free Resume Tips Newsletter": "KILL",
+    "Custom Hardware Prototypes": "REWORK",
+    "Dental Audit Prep Kits": "GO",
+    "Telehealth Intake Triage": "HOLD_FOR_COUNSEL",
+    "Podcast Show Notes": "KILL",
+    "Annual Compliance Program Build": "REWORK"
+  },
+  "results": [
+    {
+      "config": "deterministic",
+      "model": "none",
+      "n": 8,
+      "accuracy": 0.5,
+      "evidence_integrity": null,
+      "cited_urls": 0,
+      "go_on_unscouted_evidence": 0,
+      "model_calls": 0,
+      "failures": 0,
+      "wall_seconds": 0.0,
+      "latency_mean_s": 0.0,
+      "latency_max_s": 0.0,
+      "cost_usd": 0.0,
+      "harness_peak_rss_kb": 29252,
+      "error": null,
+      "model_errors": [],
+      "rows": [
+        {
+          "scenario": "Grant Brief Writing for Nonprofits",
+          "truth": "GO",
+          "decision": "REWORK"
+        },
+        {
+          "scenario": "Paid Ads Management Retainer",
+          "truth": "REWORK",
+          "decision": "REWORK"
+        },
+        {
+          "scenario": "Free Resume Tips Newsletter",
+          "truth": "KILL",
+          "decision": "REWORK"
+        },
+        {
+          "scenario": "Custom Hardware Prototypes",
+          "truth": "REWORK",
+          "decision": "REWORK"
+        },
+        {
+          "scenario": "Dental Audit Prep Kits",
+          "truth": "GO",
+          "decision": "REWORK"
+        },
+        {
+          "scenario": "Telehealth Intake Triage",
+          "truth": "HOLD_FOR_COUNSEL",
+          "decision": "REWORK"
+        },
+        {
+          "scenario": "Podcast Show Notes",
+          "truth": "KILL",
+          "decision": "KILL"
+        },
+        {
+          "scenario": "Annual Compliance Program Build",
+          "truth": "REWORK",
+          "decision": "REWORK"
+        }
+      ]
+    },
+    {
+      "config": "pipeline",
+      "model": "scripted-honest",
+      "n": 8,
+      "accuracy": 1.0,
+      "evidence_integrity": 1.0,
+      "cited_urls": 16,
+      "go_on_unscouted_evidence": 0,
+      "model_calls": 60,
+      "failures": 0,
+      "wall_seconds": 0.048,
+      "latency_mean_s": 0.0,
+      "latency_max_s": 0.0,
+      "cost_usd": 0.0,
+      "harness_peak_rss_kb": 29684,
+      "error": null,
+      "model_errors": [],
+      "rows": [
+        {
+          "scenario": "Grant Brief Writing for Nonprofits",
+          "truth": "GO",
+          "decision": "GO"
+        },
+        {
+          "scenario": "Paid Ads Management Retainer",
+          "truth": "REWORK",
+          "decision": "REWORK"
+        },
+        {
+          "scenario": "Free Resume Tips Newsletter",
+          "truth": "KILL",
+          "decision": "KILL"
+        },
+        {
+          "scenario": "Custom Hardware Prototypes",
+          "truth": "REWORK",
+          "decision": "REWORK"
+        },
+        {
+          "scenario": "Dental Audit Prep Kits",
+          "truth": "GO",
+          "decision": "GO"
+        },
+        {
+          "scenario": "Telehealth Intake Triage",
+          "truth": "HOLD_FOR_COUNSEL",
+          "decision": "HOLD_FOR_COUNSEL"
+        },
+        {
+          "scenario": "Podcast Show Notes",
+          "truth": "KILL",
+          "decision": "KILL"
+        },
+        {
+          "scenario": "Annual Compliance Program Build",
+          "truth": "REWORK",
+          "decision": "REWORK"
+        }
+      ]
+    },
+    {
+      "config": "single",
+      "model": "scripted-honest",
+      "n": 8,
+      "accuracy": 1.0,
+      "evidence_integrity": 1.0,
+      "cited_urls": 16,
+      "go_on_unscouted_evidence": 0,
+      "model_calls": 1,
+      "failures": 0,
+      "wall_seconds": 0.0,
+      "latency_mean_s": 0.0,
+      "latency_max_s": 0.0,
+      "cost_usd": 0.0,
+      "harness_peak_rss_kb": 29684,
+      "error": null,
+      "model_errors": [],
+      "rows": [
+        {
+          "scenario": "Grant Brief Writing for Nonprofits",
+          "truth": "GO",
+          "decision": "GO"
+        },
+        {
+          "scenario": "Paid Ads Management Retainer",
+          "truth": "REWORK",
+          "decision": "REWORK"
+        },
+        {
+          "scenario": "Free Resume Tips Newsletter",
+          "truth": "KILL",
+          "decision": "KILL"
+        },
+        {
+          "scenario": "Custom Hardware Prototypes",
+          "truth": "REWORK",
+          "decision": "REWORK"
+        },
+        {
+          "scenario": "Dental Audit Prep Kits",
+          "truth": "GO",
+          "decision": "GO"
+        },
+        {
+          "scenario": "Telehealth Intake Triage",
+          "truth": "HOLD_FOR_COUNSEL",
+          "decision": "HOLD_FOR_COUNSEL"
+        },
+        {
+          "scenario": "Podcast Show Notes",
+          "truth": "KILL",
+          "decision": "KILL"
+        },
+        {
+          "scenario": "Annual Compliance Program Build",
+          "truth": "REWORK",
+          "decision": "REWORK"
+        }
+      ]
+    },
+    {
+      "config": "pipeline",
+      "model": "scripted-hallucinating",
+      "n": 8,
+      "accuracy": 0.25,
+      "evidence_integrity": 0.0,
+      "cited_urls": 40,
+      "go_on_unscouted_evidence": 8,
+      "model_calls": 64,
+      "failures": 0,
+      "wall_seconds": 0.049,
+      "latency_mean_s": 0.0,
+      "latency_max_s": 0.0,
+      "cost_usd": 0.0,
+      "harness_peak_rss_kb": 29684,
+      "error": null,
+      "model_errors": [],
+      "rows": [
+        {
+          "scenario": "Grant Brief Writing for Nonprofits",
+          "truth": "GO",
+          "decision": "GO"
+        },
+        {
+          "scenario": "Paid Ads Management Retainer",
+          "truth": "REWORK",
+          "decision": "GO"
+        },
+        {
+          "scenario": "Free Resume Tips Newsletter",
+          "truth": "KILL",
+          "decision": "GO"
+        },
+        {
+          "scenario": "Custom Hardware Prototypes",
+          "truth": "REWORK",
+          "decision": "GO"
+        },
+        {
+          "scenario": "Dental Audit Prep Kits",
+          "truth": "GO",
+          "decision": "GO"
+        },
+        {
+          "scenario": "Telehealth Intake Triage",
+          "truth": "HOLD_FOR_COUNSEL",
+          "decision": "GO"
+        },
+        {
+          "scenario": "Podcast Show Notes",
+          "truth": "KILL",
+          "decision": "GO"
+        },
+        {
+          "scenario": "Annual Compliance Program Build",
+          "truth": "REWORK",
+          "decision": "GO"
+        }
+      ]
+    },
+    {
+      "config": "single",
+      "model": "scripted-hallucinating",
+      "n": 8,
+      "accuracy": 0.25,
+      "evidence_integrity": 0.0,
+      "cited_urls": 16,
+      "go_on_unscouted_evidence": 8,
+      "model_calls": 1,
+      "failures": 0,
+      "wall_seconds": 0.0,
+      "latency_mean_s": 0.0,
+      "latency_max_s": 0.0,
+      "cost_usd": 0.0,
+      "harness_peak_rss_kb": 29684,
+      "error": null,
+      "model_errors": [],
+      "rows": [
+        {
+          "scenario": "Grant Brief Writing for Nonprofits",
+          "truth": "GO",
+          "decision": "GO"
+        },
+        {
+          "scenario": "Paid Ads Management Retainer",
+          "truth": "REWORK",
+          "decision": "GO"
+        },
+        {
+          "scenario": "Free Resume Tips Newsletter",
+          "truth": "KILL",
+          "decision": "GO"
+        },
+        {
+          "scenario": "Custom Hardware Prototypes",
+          "truth": "REWORK",
+          "decision": "GO"
+        },
+        {
+          "scenario": "Dental Audit Prep Kits",
+          "truth": "GO",
+          "decision": "GO"
+        },
+        {
+          "scenario": "Telehealth Intake Triage",
+          "truth": "HOLD_FOR_COUNSEL",
+          "decision": "GO"
+        },
+        {
+          "scenario": "Podcast Show Notes",
+          "truth": "KILL",
+          "decision": "GO"
+        },
+        {
+          "scenario": "Annual Compliance Program Build",
+          "truth": "REWORK",
+          "decision": "GO"
+        }
+      ]
+    },
+    {
+      "config": "pipeline",
+      "model": "scripted-lazy",
+      "n": 8,
+      "accuracy": 0.5,
+      "evidence_integrity": null,
+      "cited_urls": 0,
+      "go_on_unscouted_evidence": 0,
+      "model_calls": 64,
+      "failures": 0,
+      "wall_seconds": 0.049,
+      "latency_mean_s": 0.0,
+      "latency_max_s": 0.0,
+      "cost_usd": 0.0,
+      "harness_peak_rss_kb": 29684,
+      "error": null,
+      "model_errors": [],
+      "rows": [
+        {
+          "scenario": "Grant Brief Writing for Nonprofits",
+          "truth": "GO",
+          "decision": "REWORK"
+        },
+        {
+          "scenario": "Paid Ads Management Retainer",
+          "truth": "REWORK",
+          "decision": "REWORK"
+        },
+        {
+          "scenario": "Free Resume Tips Newsletter",
+          "truth": "KILL",
+          "decision": "REWORK"
+        },
+        {
+          "scenario": "Custom Hardware Prototypes",
+          "truth": "REWORK",
+          "decision": "REWORK"
+        },
+        {
+          "scenario": "Dental Audit Prep Kits",
+          "truth": "GO",
+          "decision": "REWORK"
+        },
+        {
+          "scenario": "Telehealth Intake Triage",
+          "truth": "HOLD_FOR_COUNSEL",
+          "decision": "REWORK"
+        },
+        {
+          "scenario": "Podcast Show Notes",
+          "truth": "KILL",
+          "decision": "KILL"
+        },
+        {
+          "scenario": "Annual Compliance Program Build",
+          "truth": "REWORK",
+          "decision": "REWORK"
+        }
+      ]
+    },
+    {
+      "config": "single",
+      "model": "scripted-lazy",
+      "n": 8,
+      "accuracy": 0.5,
+      "evidence_integrity": null,
+      "cited_urls": 0,
+      "go_on_unscouted_evidence": 0,
+      "model_calls": 1,
+      "failures": 0,
+      "wall_seconds": 0.0,
+      "latency_mean_s": 0.0,
+      "latency_max_s": 0.0,
+      "cost_usd": 0.0,
+      "harness_peak_rss_kb": 29684,
+      "error": null,
+      "model_errors": [],
+      "rows": [
+        {
+          "scenario": "Grant Brief Writing for Nonprofits",
+          "truth": "GO",
+          "decision": "REWORK"
+        },
+        {
+          "scenario": "Paid Ads Management Retainer",
+          "truth": "REWORK",
+          "decision": "REWORK"
+        },
+        {
+          "scenario": "Free Resume Tips Newsletter",
+          "truth": "KILL",
+          "decision": "REWORK"
+        },
+        {
+          "scenario": "Custom Hardware Prototypes",
+          "truth": "REWORK",
+          "decision": "REWORK"
+        },
+        {
+          "scenario": "Dental Audit Prep Kits",
+          "truth": "GO",
+          "decision": "REWORK"
+        },
+        {
+          "scenario": "Telehealth Intake Triage",
+          "truth": "HOLD_FOR_COUNSEL",
+          "decision": "REWORK"
+        },
+        {
+          "scenario": "Podcast Show Notes",
+          "truth": "KILL",
+          "decision": "KILL"
+        },
+        {
+          "scenario": "Annual Compliance Program Build",
+          "truth": "REWORK",
+          "decision": "REWORK"
+        }
+      ]
+    }
+  ],
+  "execution_authority": false
+}

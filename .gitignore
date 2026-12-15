@@ -6,3 +6,5 @@ __pycache__/
 .venv/
 *.db
 *.egg-info/
+runs/
+.claude/worktrees/
