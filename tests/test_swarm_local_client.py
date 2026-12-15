@@ -115,3 +115,10 @@ def test_call_ceiling_bounds_free_inference(tmp_path):
                       RuntimeConfig(out_dir=str(tmp_path / "out"), max_model_calls=4))
     out = rt.run_cycle("c", "f")
     assert out["stopped"] and "model calls" in out["stopped"] and rt.model_calls == 4
+
+
+def test_schema_is_sent_for_constrained_decoding(server):
+    base, replies, requests = server
+    replies.append(_chat({"opportunities": []}))
+    LocalClient(base).complete("sys", "task", SCOUT, web=True)
+    assert requests[0][1]["response_format"] == {"type": "json_object", "schema": SCOUT}

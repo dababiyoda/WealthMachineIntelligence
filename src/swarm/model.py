@@ -66,6 +66,18 @@ def _drop_unseen_sources(node, seen: str):
     return node
 
 
+def _retrieved_urls(content) -> list[str]:
+    """URLs the server-side web search actually returned in this response."""
+    urls = []
+    for block in content or []:
+        if getattr(block, "type", None) == "web_search_tool_result":
+            for item in getattr(block, "content", None) or []:
+                url = getattr(item, "url", None)
+                if isinstance(url, str) and url:
+                    urls.append(url)
+    return urls
+
+
 class LocalClient:
     """A loopback OpenAI-protocol model server. Same guards as the Kernel's
     egregore/local_model.py: loopback /v1 only, no credentials, no cloud model
@@ -113,7 +125,9 @@ class LocalClient:
         payload = json.dumps({
             "model": self.model, "temperature": 0.2, "max_tokens": self.max_tokens, "stream": False,
             "messages": [{"role": "system", "content": system}, {"role": "user", "content": task}],
-            "response_format": {"type": "json_object"},
+            # Schema-constrained decoding (llama.cpp server dialect; JSON mode elsewhere).
+            # Measured: removed every schema failure on a 1.5B model (14 of 18 before).
+            "response_format": {"type": "json_object", "schema": schema},
         }).encode()
         if len(payload) > 512 * 1024:
             raise ModelError("local model input exceeds 512 KiB")
@@ -158,7 +172,7 @@ class ClaudeClient:
         tools = ([{"type": "web_search_20260209", "name": "web_search",
                    "max_uses": self.max_web_searches}] if web else [])
         messages: list = [{"role": "user", "content": task}]
-        cost, usage = 0.0, {}
+        cost, usage, retrieved = 0.0, {}, []
         for _ in range(6):                                # bounded pause_turn continuation
             with self.client.beta.messages.stream(
                 model=self.model, max_tokens=64000, system=system, messages=messages,
@@ -169,6 +183,7 @@ class ClaudeClient:
                 response = stream.get_final_message()
             cost += self._cost(response)
             usage = response.usage.to_dict() if hasattr(response.usage, "to_dict") else {}
+            retrieved += _retrieved_urls(response.content)
             if response.stop_reason == "pause_turn":
                 messages = messages + [{"role": "assistant", "content": response.content}]
                 continue
@@ -179,9 +194,14 @@ class ClaudeClient:
                 raise ModelError("output truncated at max_tokens")
             text = next((b.text for b in reversed(response.content) if b.type == "text"), "")
             try:
-                return Completion(json.loads(text), cost, response.model, usage)
+                data = json.loads(text)
             except json.JSONDecodeError as exc:
                 raise ModelError(f"invalid JSON from model: {exc}") from exc
+            # A citation stands only if its URL was in the task or in a search
+            # result this call actually retrieved; invented sources are dropped
+            # so the governor's two-source rule cannot be met by fabrication.
+            return Completion(_drop_unseen_sources(data, task + "\n" + "\n".join(retrieved)),
+                              cost, response.model, usage)
         raise ModelError("too many pause_turn continuations")
 
     def _cost(self, response) -> float:

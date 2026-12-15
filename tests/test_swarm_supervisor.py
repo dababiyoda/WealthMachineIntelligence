@@ -70,13 +70,14 @@ def test_crash_mid_cycle_then_restart_resumes_same_run_without_repaying(tmp_path
     assert _sup(tmp_path, [client]).tick() == EXIT_OK
     st = json.loads((tmp_path / "out" / "supervisor-state.json").read_text())
     assert st["run_id"] == run_id and st["resumed"] and st["status"] == "complete"
-    assert st["recovered_interrupted_missions"] == [f"{run_id}:dead-idea"]
+    assert st["recovered_interrupted_missions"] == []
+    assert st["resuming_interrupted_missions"] == [f"{run_id}:dead-idea"]
     resumed = calls[len(first):]
     assert not any(r == "Prometheus" for r, _ in resumed)            # scout not repaid
     assert not any("Audit Prep Kits" in t for _, t in resumed)        # finished mission not repaid
     missions = _status(tmp_path)["result"]["missions"]
     assert missions[f"{run_id}:audit-prep-kits"]["decision"] == "VALIDATE"
-    assert missions[f"{run_id}:dead-idea"]["state"] == "BLOCKED"      # honest: interrupted
+    assert missions[f"{run_id}:dead-idea"]["decision"] is not None   # finished, not left RUNNING
     assert missions[f"{run_id}:grant-briefs"]["decision"] == "VALIDATE"
 
 
@@ -175,8 +176,12 @@ def test_hard_kill_then_restart_in_a_real_process(tmp_path):
     assert st2["run_id"] == st["run_id"] and st2["status"] == "complete"
     calls = (tmp_path / "calls.log").read_text().splitlines()
     assert calls.count("Prometheus") == 1                             # scout paid once in total
-    assert len(st2["recovered_interrupted_missions"]) == 1
-    assert len(calls) - len(calls_before) == 8                        # only the untouched mission
+    assert st2["recovered_interrupted_missions"] == []
+    assert len(st2["resuming_interrupted_missions"]) == 1             # the cut-off mission is finished
+    assert len(calls) - len(calls_before) > 8                         # untouched mission + the cut-off one
+    ours = {k: m for k, m in _status(tmp_path)["result"]["missions"].items()
+            if k.startswith(st2["run_id"] + ":")}
+    assert ours and all(m["decision"] for m in ours.values())
 
 
 def test_sigterm_exits_cleanly_with_state_saved(tmp_path):
