@@ -49,6 +49,7 @@ Outputs:
 - **Ledger:** every mission, decision and graded outcome, written to `UAT_LEDGER_PATH`.
 - **Artifacts:** each stage's output as JSON in `runs/uat/<mission>/<stage>.json`.
 - **Founder brief:** `runs/uat/<run-id>-brief.md`. It covers the VALIDATE list, the human decision queue, and items marked RECONFIGURE, PARK or KILL.
+- **RailScout outbox:** `runs/uat/railscout-outbox/<run-id>/`, with one Kernel-valid OpportunityPacket and research request per idea that is not a GO, plus `index.json`. `run` and `ingest` both write it. Nothing scouted is dropped: ideas that were blocked, cut off by the budget or call ceiling, or beyond `--max-opps` are kept as UNREVIEWED. A rerun of the same run id rewrites the same packet ids. Delivering the outbox to RailScout is a separate step and needs founder approval.
 
 To bring a Claude Code workflow run (`.claude/workflows/uat-income-loop.js`) into the same ledger:
 

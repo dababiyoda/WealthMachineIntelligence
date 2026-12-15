@@ -7,7 +7,9 @@ One cycle:
       different model lineage than the producer where one exists) -> offer
       (Daedalus) -> finance (Aurelius) + legal (Aegis) -> drafts (Concord)
       -> deterministic governor -> independent review -> decision verb
-    -> every stage recorded as a graded outcome; a founder brief written.
+    -> every stage recorded as a graded outcome; a founder brief written;
+    every idea that is not a GO (including ones the cycle could not reach)
+    kept as a RailScout packet for the Idea Refinery.
 
 Production guards:
   * kill switch   UAT_SWARM_PAUSED=1 refuses to start a cycle
@@ -34,6 +36,7 @@ from src.services.uat_missions import TRANSITIONS
 from src.services.uat_store import UATStore
 
 from .model import ModelClient, ModelError
+from .railscout import handoff
 from .roles import RED_STAGES, STAGES, system_prompt
 
 GO = "GO"
@@ -129,13 +132,58 @@ class SwarmRuntime:
         any_go = any(r["decision"] == GO for r in results)
         if scout_agent:
             self._outcome(scout_agent, f"{run_id}:scout", "scout", any_go, scout_cost, now)
-        brief = self._write_brief(run_id, focus, results, blocked, stopped)
+        kept = self._keep_ideas(run_id, opportunities, results, blocked, stopped, now)
+        brief = self._write_brief(run_id, focus, results, blocked, stopped, kept)
         return {"run_id": run_id, "missions": [r["mission_id"] for r in results],
                 "ranked_go": [r["mission_id"] for r in
                               sorted((r for r in results if r["decision"] == GO),
                                      key=lambda r: r["leverage"], reverse=True)],
                 "blocked": blocked, "stopped": stopped, "spent_usd": round(self.spent_usd, 4),
-                "brief_path": brief, "execution_authority": False}
+                "brief_path": brief, "railscout_outbox": kept["outbox"],
+                "kept_ideas": len(kept["kept"]), "execution_authority": False}
+
+    def _keep_ideas(self, run_id: str, opportunities: list, results: list, blocked: list,
+                    stopped: str | None, now: datetime) -> dict:
+        """Hand every non-GO idea to the RailScout outbox, in scout order.
+
+        Covers ideas decided this run, ideas decided by an earlier run of the
+        same cycle (read back from their saved governor verdict), and ideas
+        the cycle never finished: blocked, cut off by the budget or call
+        ceiling, or beyond max_opportunities. Nothing scouted is dropped.
+        """
+        decided = {r["mission_id"]: r for r in results}
+        why_blocked = {b["mission_id"]: b["reason"] for b in blocked}
+        decisions, opps, full = [], [], []
+        for opp in opportunities:
+            name = _slug(opp["name"])
+            mission_id = f"{run_id}:{name}"
+            verdict = decided.get(mission_id) or self._saved_verdict(mission_id)
+            if verdict is None:
+                earlier = self.store.record.missions.get(mission_id)
+                reason = (why_blocked.get(mission_id)
+                          or ("blocked in an earlier run of this cycle"
+                              if earlier and earlier.state == "BLOCKED" else None)
+                          or (f"cycle stopped before review: {stopped}" if stopped else None)
+                          or "scouted but not yet validated (cycle capacity)")
+                verdict = {"decision": "UNREVIEWED", "decision_verb": "UNREVIEWED",
+                           "reasons": [reason]}
+            r = decided.get(mission_id) or {}
+            decisions.append({"name": name, "decision": verdict["decision"],
+                              "decision_verb": verdict["decision_verb"],
+                              "reasons": list(verdict.get("reasons") or [])})
+            opps.append({"name": name, "evidence": opp.get("evidence", [])
+                         + [{"url": u} for u in r.get("evidence", [])]})
+            full.append({"name": name, "scout": opp, "offer": r.get("offer"),
+                         "finance": r.get("finance")})
+        return handoff(_slug(run_id), {"decisions": decisions}, {"opportunities": opps},
+                       full, self.config.out_dir, now)
+
+    def _saved_verdict(self, mission_id: str) -> dict | None:
+        path = os.path.join(self.config.out_dir, _slug(mission_id), "governor.json")
+        if not os.path.exists(path):
+            return None
+        with open(path, encoding="utf-8") as fh:
+            return json.load(fh)
 
     def _scout(self, run_id: str, focus: str, now: datetime):
         cache = os.path.join(self.config.out_dir, f"{_slug(run_id)}-scout.json")
@@ -246,7 +294,7 @@ class SwarmRuntime:
                                               "by": "Logos"})
 
     def _write_brief(self, run_id: str, focus: str, results: list, blocked: list,
-                     stopped: str | None) -> str:
+                     stopped: str | None, kept: dict | None = None) -> str:
         go = sorted((r for r in results if r["decision"] == GO), key=lambda r: r["leverage"], reverse=True)
         lines = [f"# UAT cycle {run_id}", "", f"Focus: {focus}",
                  f"Spend this cycle: ${self.spent_usd:.2f} of ${self.config.cycle_budget_usd:.2f}",
@@ -271,6 +319,10 @@ class SwarmRuntime:
             lines += ["", "## Blocked", ""] + [f"- {b['mission_id']}: {b['reason']}" for b in blocked]
             if stopped:
                 lines.append(f"- cycle stopped: {stopped}")
+        if kept is not None:
+            lines += ["", "## Kept for RailScout (Idea Refinery)", "",
+                      f"Outbox: {kept['outbox']} (delivery to RailScout needs founder approval)", ""]
+            lines += [f"- {k['verdict']} {k['idea']}" for k in kept["kept"]] or ["- (none)"]
         path = os.path.join(self.config.out_dir, f"{_slug(run_id)}-brief.md")
         with open(path, "w", encoding="utf-8") as fh:
             fh.write("\n".join(lines) + "\n")

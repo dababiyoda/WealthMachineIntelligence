@@ -61,25 +61,15 @@ def _packet(run: str, decision: dict, opp: dict, full: dict, now: datetime) -> d
 
 
 def handoff(run: str, gov: dict, dossier: dict, full: list, out_dir: str,
-            now: datetime | None = None, unreviewed: list | None = None) -> dict:
+            now: datetime | None = None) -> dict:
     """Write one packet + research request per non-GO idea; return the index.
 
-    unreviewed: scouted ideas the cycle had no capacity to validate; they are
-    kept too, marked UNREVIEWED.
+    A decision may be UNREVIEWED: an idea the cycle scouted but never
+    finished. It is kept like any other non-GO idea.
     """
     now = now or datetime.now(timezone.utc)
     by_name = {f["name"]: f for f in full}
     opps = {o["name"]: o for o in dossier["opportunities"]}
-    gov = dict(gov, decisions=list(gov["decisions"]))
-    for scout in unreviewed or []:
-        name = scout["name"]
-        if name in opps:
-            continue
-        by_name[name] = {"name": name, "scout": scout}
-        opps[name] = {"name": name, "evidence": scout.get("evidence", [])}
-        gov["decisions"].append({"name": name, "decision": "UNREVIEWED",
-                                 "decision_verb": "UNREVIEWED",
-                                 "reasons": ["scouted but not yet validated (cycle capacity)"]})
     outbox = os.path.join(out_dir, "railscout-outbox", run)
     os.makedirs(outbox, exist_ok=True)
     index = []

@@ -10,7 +10,13 @@ import json
 import pytest
 
 from src.services.uat_store import UATStore
-from src.swarm import ModelError, RuntimeConfig, ScriptedClient, SwarmPaused, SwarmRuntime
+from src.swarm import (
+    ModelError,
+    RuntimeConfig,
+    ScriptedClient,
+    SwarmPaused,
+    SwarmRuntime,
+)
 from src.swarm.__main__ import _ingest
 from src.swarm.runtime import _slug
 
@@ -147,3 +153,52 @@ def test_non_go_ideas_kept_for_railscout(tmp_path):
     assert req["packet"]["evidence_refs"][0].startswith("sha256:")
     again = handoff("r1", gov, dossier, full, str(tmp_path))
     assert again["kept"][0]["packet_id"] == out["kept"][0]["packet_id"]   # idempotent
+
+
+def _index(out):
+    return {k["idea"]: k["verdict"] for k in json.loads(open(f"{out['railscout_outbox']}/index.json").read())}
+
+
+def test_live_cycle_keeps_every_non_go_idea(tmp_path):
+    _, rt = _runtime(tmp_path, [ScriptedClient("claude", script(dead=("Dead Idea",)))])
+    out = rt.run_cycle("c7", "f")
+    assert _index(out) == {"dead-idea": "KILL"}                 # the two GOs are not handed off
+    assert out["kept_ideas"] == 1
+    assert "Kept for RailScout" in open(out["brief_path"]).read()
+
+
+def test_ideas_beyond_capacity_are_kept_unreviewed(tmp_path):
+    _, rt = _runtime(tmp_path, [ScriptedClient("claude", script())], max_opportunities=1)
+    out = rt.run_cycle("c8", "f")
+    assert out["missions"] == ["c8:audit-prep-kits"]
+    assert _index(out) == {"dead-idea": "UNREVIEWED", "grant-briefs": "UNREVIEWED"}
+    req = json.loads(open(f"{out['railscout_outbox']}/grant-briefs.json").read())
+    assert "cycle capacity" in req["research_questions"][0]
+    assert req["execution_authority"] is False
+
+
+def test_blocked_and_cut_off_ideas_are_kept(tmp_path):
+    _, rt = _runtime(tmp_path, [ScriptedClient("claude", script(fail_on="Dead Idea"))])
+    out = rt.run_cycle("c9", "f")
+    assert _index(out) == {"dead-idea": "UNREVIEWED"}
+    req = json.loads(open(f"{out['railscout_outbox']}/dead-idea.json").read())
+    assert "model declined" in req["research_questions"][0]
+    _, rt = _runtime(tmp_path / "b", [ScriptedClient("claude", script())], max_model_calls=4)
+    out = rt.run_cycle("c10", "f")
+    assert out["stopped"] and set(_index(out).values()) == {"UNREVIEWED"}
+    assert len(_index(out)) == 3
+
+
+def test_resume_keeps_ideas_decided_by_the_earlier_run(tmp_path):
+    _, rt = _runtime(tmp_path, [ScriptedClient("claude", script(dead=("Dead Idea",)))])
+    first = rt.run_cycle("c11", "f")
+    again = rt.run_cycle("c11", "f")                           # every mission skipped on resume
+    assert again["missions"] == [] and _index(again) == _index(first) == {"dead-idea": "KILL"}
+
+
+def test_resume_keeps_the_blocked_reason(tmp_path):
+    _, rt = _runtime(tmp_path, [ScriptedClient("claude", script(fail_on="Dead Idea"))])
+    rt.run_cycle("c12", "f")
+    again = rt.run_cycle("c12", "f")
+    req = json.loads(open(f"{again['railscout_outbox']}/dead-idea.json").read())
+    assert "blocked in an earlier run" in req["research_questions"][0]

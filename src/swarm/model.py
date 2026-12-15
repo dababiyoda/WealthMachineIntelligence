@@ -53,16 +53,6 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         raise ModelError("local inference redirects are refused")
 
 
-def _urls_in(node) -> list:
-    """Every evidence URL a result cites, wherever it sits."""
-    if isinstance(node, dict):
-        found = [v for k, v in node.items() if k in ("url", "source_url") and isinstance(v, str) and v]
-        return found + [u for v in node.values() for u in _urls_in(v)]
-    if isinstance(node, list):
-        return [u for v in node for u in _urls_in(v)]
-    return []
-
-
 def _drop_unseen_sources(node, seen: str):
     """Remove cited sources the model could not have read: it has no web access."""
     if isinstance(node, dict):
@@ -160,7 +150,7 @@ class ClaudeClient:
         self.effort = effort
         self.max_web_searches = max_web_searches
         if client is None:
-            import anthropic                              # imported lazily: optional dependency
+            import anthropic  # imported lazily: optional dependency
             client = anthropic.Anthropic()
         self.client = client
 
