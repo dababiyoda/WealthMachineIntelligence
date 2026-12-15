@@ -20,8 +20,10 @@ def test_state_survives_reopen(tmp_path):
     s = UATStore(str(db))
     s.execute("register_agent", {"agent_id": "concord-grok", "slot": "Concord", "lineage": "grok",
                                  "principal": "Alfonso"})
-    s.execute("open_mission", dict(MISSION, grant={"grant_id": "G1", "actions": ["send"],
-                                                   "expires_at": "2026-12-01T00:00:00+00:00"}))
+    with pytest.raises(MissionRefusal, match="cannot mint authority"):      # no self-issued grants
+        s.execute("open_mission", dict(MISSION, grant={"grant_id": "G1", "actions": ["send"],
+                                                       "expires_at": "2026-12-01T00:00:00+00:00"}))
+    s.execute("open_mission", MISSION)
     s.execute("transition", {"mission_id": "M-1", "state": "SCOPED", "by": "Concord"})
     s.execute("record_outcome", {"agent_id": "concord-grok", "mission_id": "M-1", "stage": "reply",
                                  "accepted": True, "grade": "external",
@@ -29,7 +31,7 @@ def test_state_survives_reopen(tmp_path):
 
     again = UATStore(str(db))
     assert again.record.missions["M-1"].state == "SCOPED"
-    assert again.record.missions["M-1"].grant.actions == frozenset({"send"})
+    assert again.record.missions["M-1"].grant is None
     tier = again.execute("tier", {"agent_id": "concord-grok", "stage": "reply",
                                   "now": "2026-10-23T00:00:00+00:00"})
     assert tier["result"]["external"] == 1

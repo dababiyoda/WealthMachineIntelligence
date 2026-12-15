@@ -39,10 +39,10 @@ from dataclasses import dataclass
 SBM = ("verified net cash collected from paying customers of "
        "network-sourced offers, trailing 30 days")
 
-CONSEQUENTIAL_ACTIONS = frozenset({
-    "contact", "spend", "sign", "publish", "collect_payment",
-    "raise_capital", "form_entity",
-})
+from src.services.uat_policy import GRANTED_ACTIONS
+
+# One action policy (uat_policy.py): everything from external contact up.
+CONSEQUENTIAL_ACTIONS = GRANTED_ACTIONS
 
 GO, REWORK, KILL, HOLD = "GO", "REWORK", "KILL", "HOLD_FOR_COUNSEL"
 

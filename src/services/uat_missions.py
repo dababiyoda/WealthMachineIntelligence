@@ -78,8 +78,9 @@ TRANSITIONS = {
     "CLOSED": set(),
 }
 DECISIONS = ("VALIDATE", "COMMIT", "RECONFIGURE", "STAGE-GATE", "PARK", "KILL")
-EXTERNAL_ACTIONS = frozenset({"contact", "send", "publish", "spend", "sign", "deploy",
-                              "delete", "collect_payment", "refund", "change_permissions"})
+from src.services.uat_policy import GRANTED_ACTIONS, UnknownAction, classify
+
+EXTERNAL_ACTIONS = GRANTED_ACTIONS             # one policy: src/services/uat_policy.py
 REQUIRED_FIELDS = ("mission_id", "venture_id", "owner", "reviewer", "bounded_outcome",
                    "active_bottleneck", "acceptance_criteria", "deadline")
 HANDOFF_FIELDS = ("mission_id", "artifact_ref", "artifact_version", "from_bot", "to_bot",
@@ -189,7 +190,7 @@ class ControlRecord:
 
     def transition(self, mission_id: str, new_state: str, by: str) -> Mission:
         m = self._get(mission_id)
-        if by not in (m.owner, "Alfonso", "Strategos"):
+        if by != m.owner:                     # no name-based override: names are not identity
             raise MissionRefusal(f"{by} does not own {mission_id}")
         if new_state in ("ACCEPTED", "REJECTED"):
             raise MissionRefusal("acceptance is the reviewer's verdict; use review()")
@@ -220,6 +221,14 @@ class ControlRecord:
                          now: datetime | None = None) -> dict:
         m, now = self._get(mission_id), now or _now()
         g = m.grant
+        try:
+            cls = classify(action)
+        except UnknownAction as exc:
+            raise MissionRefusal(str(exc)) from None
+        if m.state in ("BLOCKED", "REJECTED") or m.decision in ("PARK", "KILL"):
+            raise MissionRefusal(f"{mission_id} is {m.decision or m.state}; no effect is admissible")
+        if cls == "irreversible":
+            raise MissionRefusal(f"'{action}' is irreversible: a founder decision, never admissible here")
         if action in EXTERNAL_ACTIONS or amount_usd > 0:
             if g is None:
                 raise MissionRefusal(f"absent permission: no grant covers '{action}'; ask Alfonso")
@@ -304,6 +313,10 @@ class ControlRecord:
         if verb == "COMMIT" and not any(h["event"] == "state" and h["to"] == "ACCEPTED"
                                         for h in m.history):
             raise MissionRefusal("COMMIT needs accepted evidence first; COMMIT is not encouragement")
+        if verb == "COMMIT" and not any(c["mission_id"] == mission_id and not c["synthetic"]
+                                        for c in self.collections):
+            raise MissionRefusal("COMMIT needs external evidence: real, evidenced cash collected "
+                                 "on this mission; internal acceptance or rehearsal is not enough")
         m.decision = verb
         self._log(m, "decision", verb=verb, by=by, rationale=rationale)
         return m

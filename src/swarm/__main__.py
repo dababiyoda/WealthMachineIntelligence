@@ -20,6 +20,7 @@ import sys
 from datetime import datetime, timezone
 
 from src.services.uat_governor import govern
+from src.services.uat_missions import MissionRefusal
 from src.services.uat_store import UATStore
 
 from .railscout import handoff
@@ -154,13 +155,13 @@ def main(argv: list[str] | None = None) -> int:
     except ModelError as exc:
         print(json.dumps({"ok": False, "stopped": str(exc)}))
         return 2
-    runtime = SwarmRuntime(store, [client],
-                           RuntimeConfig(max_opportunities=ns.max_opps, cycle_budget_usd=ns.budget,
-                                         max_model_calls=ns.max_calls, out_dir=ns.out,
-                                         railscout_returns_dir=ns.railscout_returns))
     try:
+        runtime = SwarmRuntime(store, [client],
+                               RuntimeConfig(max_opportunities=ns.max_opps, cycle_budget_usd=ns.budget,
+                                             max_model_calls=ns.max_calls, out_dir=ns.out,
+                                             railscout_returns_dir=ns.railscout_returns))
         result = runtime.run_cycle(ns.run_id, ns.focus)
-    except (SwarmPaused, BudgetExceeded) as exc:
+    except (SwarmPaused, BudgetExceeded, MissionRefusal) as exc:
         print(json.dumps({"ok": False, "stopped": str(exc)}))
         return 2
     print(json.dumps(result, indent=2))

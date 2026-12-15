@@ -174,9 +174,7 @@ def test_every_store_op_round_trips_through_the_ledger(tmp_path):
     ex = store.execute
     for a in (("concord-grok", "Concord", "grok", "Alfonso"), ("veritas-claude", "Veritas", "claude", "UAT")):
         ex("register_agent", dict(zip(("agent_id", "slot", "lineage", "principal"), a)))
-    grant = {"grant_id": "G1", "actions": ["send"], "expires_at": "2026-12-31T00:00:00+00:00",
-             "cash_cap_usd": 50}
-    ex("open_mission", _contract(grant=grant))
+    ex("open_mission", _contract())
     m = "M-SYN-001"
     for state in ("SCOPED", "AUTHORIZED", "READY", "RUNNING"):
         ex("transition", {"mission_id": m, "state": state, "by": "Concord"})
@@ -186,15 +184,17 @@ def test_every_store_op_round_trips_through_the_ledger(tmp_path):
                    "from_bot": "Concord", "to_bot": "Daedalus", "outcome": "o",
                    "requested_action": "build", "acceptance_criterion": "c"})
     ex("respond_handoff", {"mission_id": m, "bot": "Daedalus", "accept": False, "reason": "no price"})
-    ex("authorize_effect", {"mission_id": m, "action": "send", "amount_usd": 10, "now": NOW.isoformat()})
-    ex("record_effect_result", {"mission_id": m, "action": "send", "status": "confirmed"})
+    ex("authorize_effect", {"mission_id": m, "action": "draft", "now": NOW.isoformat()})
+    with pytest.raises(MissionRefusal, match="absent permission"):
+        ex("authorize_effect", {"mission_id": m, "action": "send", "now": NOW.isoformat()})
+    ex("record_effect_result", {"mission_id": m, "action": "draft", "status": "confirmed"})
     ex("record_collection", {"mission_id": m, "amount_usd": 25, "evidence_ref": "stripe:test",
                              "synthetic": True})
     ex("record_outcome", {"agent_id": "concord-grok", "mission_id": m, "stage": "offer",
                           "accepted": True, "grade": "independent", "reviewer_id": "veritas-claude",
                           "at": NOW.isoformat()})
     reread = UATStore(path)                                    # everything replays from disk
-    assert reread.record.missions[m].spent_usd == 10
+    assert reread.record.missions[m].spent_usd == 0
     now = {"now": NOW.isoformat()}
     assert reread.execute("route", {"mission_id": m, "stage": "offer", "slot": "Concord", **now})["ok"]
     assert reread.execute("tier", {"agent_id": "concord-grok", "stage": "offer", **now})["ok"]

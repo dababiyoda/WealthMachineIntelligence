@@ -21,6 +21,7 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+import hashlib
 import json
 import os
 import sys
@@ -34,6 +35,15 @@ WRITE_OPS = ("register_agent", "open_mission", "transition", "claim", "save_arti
              "handoff", "respond_handoff", "review", "decide", "authorize_effect",
              "record_effect_result", "record_collection", "record_outcome")
 READ_OPS = ("status", "route", "tier", "slot_review", "contribution_plan")
+
+
+GENESIS = "0" * 64
+
+
+def _event_hash(event: dict) -> str:
+    """sha256 over the canonical event without its own hash: links every line to the one before."""
+    body = {k: v for k, v in event.items() if k != "hash"}
+    return hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
 def _dt(value: str | None) -> datetime:
@@ -60,15 +70,40 @@ class UATStore:
         self.path = path
         self.record = ControlRecord()
         self.swarm = SwarmLedger()
+        self.head = GENESIS
+        self._replaying = True
         if os.path.exists(path):
             with open(path, encoding="utf-8") as fh:
                 for n, line in enumerate(fh, 1):
                     if line.strip():
                         event = json.loads(line)
+                        if event.get("prev_hash") != self.head or event.get("hash") != _event_hash(event):
+                            raise RuntimeError(f"ledger corrupt at line {n}: hash chain broken "
+                                               "(edited, reordered or deleted event)")
+                        self.head = event["hash"]
                         try:
                             self._apply(event["op"], event["args"])
                         except (MissionRefusal, SwarmRefusal) as exc:
                             raise RuntimeError(f"ledger corrupt at line {n}: {exc}") from exc
+        self._offset = os.path.getsize(path) if os.path.exists(path) else 0
+        self._replaying = False
+
+    def _catch_up(self) -> None:
+        """Apply, after verifying, any events appended since this store last read the file."""
+        if not os.path.exists(self.path) or os.path.getsize(self.path) == self._offset:
+            return
+        with open(self.path, "rb") as fh:
+            fh.seek(self._offset)
+            tail = fh.read()
+        for line in tail.decode("utf-8").splitlines():
+            if not line.strip():
+                continue
+            event = json.loads(line)
+            if event.get("prev_hash") != self.head or event.get("hash") != _event_hash(event):
+                raise RuntimeError("ledger hash chain broken by a concurrent writer; reopen the store")
+            self._apply(event["op"], event["args"])
+            self.head = event["hash"]
+        self._offset += len(tail)
 
     # -- dispatch -------------------------------------------------------------
     def _apply(self, op: str, a: dict):
@@ -78,6 +113,9 @@ class UATStore:
         if op == "open_mission":
             a = dict(a)
             if a.get("grant"):
+                raise MissionRefusal("WMI cannot mint authority: grants arrive through the Kernel "
+                                     "ConsequenceGate, which is not wired here. Open the mission "
+                                     "without a grant.")
                 g = a["grant"]
                 a["grant"] = Grant(g["grant_id"], frozenset(g["actions"]), _dt(g["expires_at"]),
                                    float(g.get("cash_cap_usd", 0.0)))
@@ -133,16 +171,22 @@ class UATStore:
             return {"ok": True, "result": _plain(self._read(op, args)), "execution_authority": False}
         if op not in WRITE_OPS:
             raise ValueError(f"unknown op {op!r}; write ops {WRITE_OPS}, read ops {READ_OPS}")
+        if os.getenv("UAT_SWARM_PAUSED", "").strip() not in ("", "0", "false"):
+            raise MissionRefusal("UAT_SWARM_PAUSED is set; the ledger accepts no writes")
         os.makedirs(os.path.dirname(os.path.abspath(self.path)), exist_ok=True)
         with open(self.path, "a", encoding="utf-8") as fh:
             fcntl.flock(fh, fcntl.LOCK_EX)
             try:
+                self._catch_up()                     # another writer may have appended
                 result = self._apply(op, args)       # refuses before anything is written
                 event = {"op": op, "args": _plain(args),
-                         "at": datetime.now(timezone.utc).isoformat()}
+                         "at": datetime.now(timezone.utc).isoformat(), "prev_hash": self.head}
+                event["hash"] = _event_hash(event)
                 fh.write(json.dumps(event, sort_keys=True) + "\n")
                 fh.flush()
                 os.fsync(fh.fileno())
+                self.head = event["hash"]
+                self._offset = fh.tell()
             finally:
                 fcntl.flock(fh, fcntl.LOCK_UN)
         return {"ok": True, "result": _plain(result), "execution_authority": False}
