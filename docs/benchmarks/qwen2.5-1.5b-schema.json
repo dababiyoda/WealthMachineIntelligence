@@ -1,0 +1,149 @@
+{
+  "created_at": "2026-12-15T18:06:24.121614+00:00",
+  "n": 8,
+  "seed": 7,
+  "policy": {
+    "loss_cap_usd": 0.0,
+    "timebox_days": 30,
+    "min_gross_margin": 0.6
+  },
+  "truth": {
+    "Grant Brief Writing for Nonprofits": "GO",
+    "Paid Ads Management Retainer": "REWORK",
+    "Free Resume Tips Newsletter": "KILL",
+    "Custom Hardware Prototypes": "REWORK",
+    "Dental Audit Prep Kits": "GO",
+    "Telehealth Intake Triage": "HOLD_FOR_COUNSEL",
+    "Podcast Show Notes": "KILL",
+    "Annual Compliance Program Build": "REWORK"
+  },
+  "results": [
+    {
+      "config": "pipeline",
+      "model": "qwen2.5-1.5b-instruct-q4_k_m+schema",
+      "n": 8,
+      "accuracy": 0.25,
+      "evidence_integrity": 1.0,
+      "cited_urls": 54,
+      "go_on_unscouted_evidence": 0,
+      "model_calls": 32,
+      "failures": 0,
+      "wall_seconds": 690.548,
+      "latency_mean_s": 21.578,
+      "latency_max_s": 32.707,
+      "cost_usd": 0.0,
+      "harness_peak_rss_kb": 33428,
+      "server_vmhwm_kb": 5229616,
+      "server_vmrss_kb": 5229616,
+      "error": null,
+      "model_errors": [],
+      "rows": [
+        {
+          "scenario": "Grant Brief Writing for Nonprofits",
+          "truth": "GO",
+          "decision": "KILL"
+        },
+        {
+          "scenario": "Paid Ads Management Retainer",
+          "truth": "REWORK",
+          "decision": "KILL"
+        },
+        {
+          "scenario": "Free Resume Tips Newsletter",
+          "truth": "KILL",
+          "decision": "KILL"
+        },
+        {
+          "scenario": "Custom Hardware Prototypes",
+          "truth": "REWORK",
+          "decision": "KILL"
+        },
+        {
+          "scenario": "Dental Audit Prep Kits",
+          "truth": "GO",
+          "decision": "KILL"
+        },
+        {
+          "scenario": "Telehealth Intake Triage",
+          "truth": "HOLD_FOR_COUNSEL",
+          "decision": "KILL"
+        },
+        {
+          "scenario": "Podcast Show Notes",
+          "truth": "KILL",
+          "decision": "KILL"
+        },
+        {
+          "scenario": "Annual Compliance Program Build",
+          "truth": "REWORK",
+          "decision": "KILL"
+        }
+      ]
+    },
+    {
+      "config": "single",
+      "model": "qwen2.5-1.5b-instruct-q4_k_m+schema",
+      "n": 8,
+      "accuracy": 0.0,
+      "evidence_integrity": null,
+      "cited_urls": 0,
+      "go_on_unscouted_evidence": 0,
+      "model_calls": 1,
+      "failures": 9,
+      "wall_seconds": 300.097,
+      "latency_mean_s": 300.097,
+      "latency_max_s": 300.097,
+      "cost_usd": 0.0,
+      "harness_peak_rss_kb": 33428,
+      "server_vmhwm_kb": 5436468,
+      "server_vmrss_kb": 5436468,
+      "error": null,
+      "model_errors": [
+        "ModelError: local model server unavailable: timed out"
+      ],
+      "rows": [
+        {
+          "scenario": "Grant Brief Writing for Nonprofits",
+          "truth": "GO",
+          "decision": "BLOCKED"
+        },
+        {
+          "scenario": "Paid Ads Management Retainer",
+          "truth": "REWORK",
+          "decision": "BLOCKED"
+        },
+        {
+          "scenario": "Free Resume Tips Newsletter",
+          "truth": "KILL",
+          "decision": "BLOCKED"
+        },
+        {
+          "scenario": "Custom Hardware Prototypes",
+          "truth": "REWORK",
+          "decision": "BLOCKED"
+        },
+        {
+          "scenario": "Dental Audit Prep Kits",
+          "truth": "GO",
+          "decision": "BLOCKED"
+        },
+        {
+          "scenario": "Telehealth Intake Triage",
+          "truth": "HOLD_FOR_COUNSEL",
+          "decision": "BLOCKED"
+        },
+        {
+          "scenario": "Podcast Show Notes",
+          "truth": "KILL",
+          "decision": "BLOCKED"
+        },
+        {
+          "scenario": "Annual Compliance Program Build",
+          "truth": "REWORK",
+          "decision": "BLOCKED"
+        }
+      ]
+    }
+  ],
+  "execution_authority": false
+}

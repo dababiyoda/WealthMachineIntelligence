@@ -1,0 +1,14 @@
+# Weekly cycle, Monday 08:41 America/New_York (matches docs/UAT_SWARM_RUNBOOK.md).
+# Persistent=true: a run missed while the computer was off or asleep runs at the
+# next boot, and the supervisor resumes any unfinished run id first.
+[Unit]
+Description=Weekly UNIIMENTE UAT swarm cycle
+
+[Timer]
+OnCalendar=Mon *-*-* 08:41:00 America/New_York
+Persistent=true
+RandomizedDelaySec=0
+Unit=uat-swarm.service
+
+[Install]
+WantedBy=timers.target

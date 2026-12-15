@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  UAT swarm: one supervised cycle every Monday at 08:41.
+  launchd has no per-job time zone: 08:41 is the Mac's local time, so the Mac
+  must be set to America/New_York (or adjust Hour/Minute). A run missed while
+  the Mac slept runs on wake; a run missed while it was powered off does not,
+  and the supervisor resumes any unfinished run id at the next run.
+  install.sh replaces __RUN__ and __LOGDIR__; it never loads this job unless
+  passed - -enable.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>com.uniimente.uat</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/bin/sh</string>
+    <string>__RUN__</string>
+  </array>
+  <key>StartCalendarInterval</key>
+  <dict>
+    <key>Weekday</key>
+    <integer>1</integer>
+    <key>Hour</key>
+    <integer>8</integer>
+    <key>Minute</key>
+    <integer>41</integer>
+  </dict>
+  <key>RunAtLoad</key>
+  <false/>
+  <key>KeepAlive</key>
+  <false/>
+  <key>ProcessType</key>
+  <string>Background</string>
+  <key>LowPriorityIO</key>
+  <true/>
+  <key>Nice</key>
+  <integer>10</integer>
+  <key>ExitTimeOut</key>
+  <integer>330</integer>
+  <key>StandardOutPath</key>
+  <string>__LOGDIR__/uat-swarm.log</string>
+  <key>StandardErrorPath</key>
+  <string>__LOGDIR__/uat-swarm.err</string>
+</dict>
+</plist>
