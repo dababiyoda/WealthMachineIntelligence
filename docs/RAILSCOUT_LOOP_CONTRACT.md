@@ -50,6 +50,8 @@ Every scouted idea gets exactly one per run, whatever its outcome, including acc
 `{"message_id", "sha256", "status": "accepted"|"duplicate"|"conflict"|"rejected", "reason", "received_at"}`.
 
 * `duplicate`: same id, same content (sha256 of the canonical JSON). Not reprocessed.
+
+**Canonical JSON (both sides, byte-for-byte):** `json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False)`; `sha256` is the bare lowercase hex digest of those bytes. A file that does not parse is hashed as its raw bytes.
 * `conflict`: same id, different content. Not processed; reported.
 * An unacknowledged message is redelivered by leaving it in the outbox; the receiver is idempotent.
 
