@@ -35,9 +35,11 @@ from src.services.uat_governor import govern
 from src.services.uat_missions import TRANSITIONS
 from src.services.uat_store import UATStore
 
+from .capabilities import CapabilityRegistry
 from .feedback import Knowledge, consume_returns
 from .model import ModelClient, ModelError
 from .railscout import handoff
+from .rehearsal import RehearsalConfig, RehearsalRefusal, rehearse
 from .roles import RED_STAGES, STAGES, system_prompt
 
 GO = "GO"
@@ -61,6 +63,7 @@ class RuntimeConfig:
     max_model_calls: int = 60            # local inference is free of fees, not of resources
     out_dir: str = "runs/uat"
     railscout_returns_dir: str | None = None   # RailScout refinements to learn from
+    rehearse: bool = True          # synthetic commercial rehearsal for VALIDATE decisions
 
 
 def _slug(text: str) -> str:
@@ -133,7 +136,8 @@ class SwarmRuntime:
         results, blocked, stopped = [], [], None
         for opp in opportunities[: self.config.max_opportunities]:
             mission_id = f"{run_id}:{_slug(opp['name'])}"
-            if mission_id in self.store.record.missions:
+            existing = self.store.record.missions.get(mission_id)
+            if existing is not None and (existing.decision or existing.state != "RUNNING"):
                 continue                                 # resume: already decided or blocked
             try:
                 results.append(self._mission(mission_id, opp, focus, now))
@@ -145,6 +149,7 @@ class SwarmRuntime:
                 blocked.append({"mission_id": mission_id, "reason": str(exc)})
                 self._block(mission_id, str(exc))
 
+        rehearsals = self._rehearse(results, now)
         any_go = any(r["decision"] == GO for r in results)
         if scout_agent:
             self._outcome(scout_agent, f"{run_id}:scout", "scout", any_go, scout_cost, now)
@@ -159,6 +164,7 @@ class SwarmRuntime:
                 "blocked": blocked, "stopped": stopped, "spent_usd": round(self.spent_usd, 4),
                 "brief_path": brief, "railscout_outbox": kept["outbox"],
                 "kept_ideas": len(kept["kept"]),
+                "rehearsals": rehearsals,
                 "seeded": [f"{run_id}:{_slug(o['name'])}" for o in seeds],
                 "suppressed": [_slug(o["name"]) for o, _ in suppressed],
                 "railscout_feedback": feedback, "execution_authority": False}
@@ -173,6 +179,33 @@ class SwarmRuntime:
         with open(cache, "w", encoding="utf-8") as fh:
             json.dump(seeds, fh, indent=2)
         return seeds
+
+    def _rehearse(self, results: list, now: datetime) -> list:
+        """Commercial rehearsal for every VALIDATE decision: simulated buyers,
+        test-mode payments, reconciliation and SOPs retained as capabilities.
+        Synthetic by construction; it never sends, charges or earns COMMIT.
+        The rehearsal id is tied to the mission, so a resumed cycle cannot
+        rehearse twice, and a refusal is reported without blocking the idea."""
+        if not self.config.rehearse:
+            return []
+        registry = CapabilityRegistry(os.path.join(self.config.out_dir, "capabilities.jsonl"),
+                                      self.config.out_dir)
+        done = []
+        for r in results:
+            if r["decision"] != GO:
+                continue
+            rid = f"rehearsal:{r['mission_id']}"
+            if rid in self.store.record.missions:
+                continue
+            try:
+                out = rehearse(self.store, r, config=RehearsalConfig(out_dir=self.config.out_dir),
+                               registry=registry, mission_id=rid, now=now)
+                done.append({"mission_id": r["mission_id"], "rehearsal_id": rid,
+                             "reconciled": out["reconciliation"]["matched"],
+                             "reused_capabilities": out["reused_capabilities"]})
+            except RehearsalRefusal as exc:
+                done.append({"mission_id": r["mission_id"], "rehearsal_id": rid, "refused": str(exc)})
+        return done
 
     def _keep_ideas(self, run_id: str, opportunities: list, results: list, blocked: list,
                     stopped: str | None, now: datetime, suppressed: list = ()) -> dict:
@@ -246,6 +279,8 @@ class SwarmRuntime:
 
     def _mission(self, mission_id: str, opp: dict, focus: str, now: datetime) -> dict:
         ex = self.store.execute
+        if mission_id in self.store.record.missions:     # cut off mid-flight: finish it, don't reopen
+            return self._finish(mission_id, opp, focus, now)
         ex("open_mission", {
             "mission_id": mission_id, "venture_id": _slug(opp["name"]), "owner": "Logos",
             "reviewer": "Veritas", "bounded_outcome": f"decision-ready dossier: {opp['name']}",
@@ -256,7 +291,10 @@ class SwarmRuntime:
         for state in ("SCOPED", "AUTHORIZED", "READY", "RUNNING"):
             ex("transition", {"mission_id": mission_id, "state": state, "by": "Logos"})
         ex("claim", {"mission_id": mission_id, "bot": "Logos", "artifact_version": 0})
+        return self._finish(mission_id, opp, focus, now)
 
+    def _finish(self, mission_id: str, opp: dict, focus: str, now: datetime) -> dict:
+        ex = self.store.execute
         brief = json.dumps(opp)
         outputs, agents, costs = {}, {}, {}
 
