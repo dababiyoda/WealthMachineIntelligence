@@ -29,7 +29,7 @@ jobs:
           pip install fastapi httpx structlog sqlalchemy python-dotenv prometheus-client 'python-jose[cryptography]>=3.5.0' uvicorn
           pip install pytest pytest-asyncio ruff
           # One canonical, content-pinned Kernel boundary implementation.
-          pip install 'uniimente-kernel-boundaries @ https://github.com/dababiyoda/uniimente-kernel/archive/4999acff1a69502c05af455fbccfca380cad18ee.tar.gz'
+          pip install 'uniimente-kernel-boundaries @ https://github.com/dababiyoda/uniimente-kernel/archive/4ecbff107b2eaea5c64fe531d0840d21ac5ee1e9.tar.gz'
       - name: Lint
         run: |
           ruff check . --exit-zero
