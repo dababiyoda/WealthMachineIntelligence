@@ -245,3 +245,19 @@ def test_static_intake_token_cannot_replace_jwt(service, monkeypatch):
     assert SyntheticBridgeClient(app).post(
         "/api/opportunities/intake", json=fire_packet(id="packet-signed")
     ).status_code == 200
+
+
+def test_the_intake_endpoint_fails_closed_without_a_signing_key(service, monkeypatch):
+    """Kept from 45e3d02, adapted to SR-001 (no dev-unsigned opt-in exists).
+
+    An unsigned POST used to return 200 whenever WEALTHMACHINE_SIGNING_KEY was
+    unset. Absence of configuration must never disable authentication.
+    """
+    from fastapi.testclient import TestClient
+    monkeypatch.delenv("WEALTHMACHINE_INTAKE_TOKEN", raising=False)
+    monkeypatch.delenv("WEALTHMACHINE_SIGNING_KEY", raising=False)
+    from src.api.main import app
+
+    response = TestClient(app).post("/api/opportunities/intake",
+                                    json=fire_packet(id="packet-closed"))
+    assert response.status_code in (401, 403), response.status_code

@@ -6,3 +6,10 @@
 tests
 historical
 WealthMachineIntelligenceEnhanced
+
+# Kept from this branch (630a535): defence in depth for the jwt.py
+# shadowing hazard — a top-level module named like an installed package
+# outranks it under COPY . . into WORKDIR.
+jwt.py
+.pytest_cache/
+*.egg-info/
