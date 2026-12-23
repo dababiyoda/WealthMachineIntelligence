@@ -1,5 +1,7 @@
 # Challenge: the credentialing buyer test
 
+> **Superseded 2026-12-23 by [`BUYER_TEST_PACKAGE.md`](BUYER_TEST_PACKAGE.md).** The free test this page proposed as Step 0 was run on public records. It ended the original offer. The package holds the redesigned test. This page is kept for its reasoning.
+
 Status: **analysis only.** This document authorizes no contact, test, spend or registration. It challenges a pending founder decision (WMI-UAT-007: "Founder approves or rejects the credentialing buyer test") and recommends what to put in front of the founder instead.
 
 ## 1. What the repository actually says

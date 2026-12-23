@@ -20,11 +20,9 @@ What it adds around SwarmRuntime, without changing the runtime:
                     own idempotency then applies: the scout result is cached
                     and every mission already in the ledger is skipped, so
                     finished work is never paid for twice
-  crash recovery    a mission a dead process left RUNNING with no decision is
-                    finished by the runtime on resume (reported as resuming);
-                    one stuck before RUNNING, which the runtime cannot finish,
-                    is moved to BLOCKED so the ledger never claims work that
-                    is still running; RailScout keeps it as UNREVIEWED
+  crash recovery    a mission a dead process left undecided is finished by the
+                    runtime on resume, from whichever step it reached, and is
+                    reported as resuming
   graceful stop     SIGTERM/SIGINT set a stop flag. It is checked before every
                     model call: the next call raises BudgetExceeded("stop
                     requested"), which the runtime already handles by blocking
@@ -58,7 +56,6 @@ import tempfile
 import threading
 from datetime import datetime, timezone
 
-from src.services.uat_missions import TRANSITIONS
 from src.services.uat_store import UATStore
 
 from .model import ModelError
@@ -68,7 +65,7 @@ STATE = "supervisor-state.json"
 HEARTBEAT = "supervisor-heartbeat.json"
 LOCK = "supervisor.lock"
 EXIT_OK, EXIT_CRASH, EXIT_INCOMPLETE, EXIT_LOCKED, EXIT_RESOURCES = 0, 1, 2, 3, 4
-PRE_DECISION = ("PROPOSED", "SCOPED", "AUTHORIZED", "READY", "RUNNING")
+PRE_DECISION = ("PROPOSED", "SCOPED", "AUTHORIZED", "READY", "RUNNING", "REVIEW", "ACCEPTED", "REJECTED")
 
 
 def _now() -> datetime:
@@ -195,28 +192,11 @@ class Supervisor:
         return os.getenv("UAT_SWARM_PAUSED", "").strip() not in ("", "0", "false")
 
     # -- recovery ---------------------------------------------------------------------
-    def recover(self, store: UATStore, run_id: str) -> tuple[list[str], list[str]]:
-        """Missions a dead process left mid-flight: (blocked, resuming).
-
-        RUNNING missions are left for the runtime, which finishes them on
-        resume; earlier states cannot be finished, so they are blocked."""
-        moved, resuming = [], []
-        for m in list(store.record.missions.values()):
-            if not m.mission_id.startswith(f"{run_id}:") or m.decision is not None:
-                continue
-            if m.state not in PRE_DECISION:
-                continue
-            if m.state == "RUNNING":
-                resuming.append(m.mission_id)
-                continue
-            if m.state == "PROPOSED":
-                store.execute("transition", {"mission_id": m.mission_id, "state": "SCOPED",
-                                             "by": "Logos"})
-            if "BLOCKED" in TRANSITIONS[store.record.missions[m.mission_id].state]:
-                store.execute("transition", {"mission_id": m.mission_id, "state": "BLOCKED",
-                                             "by": "Logos"})
-                moved.append(m.mission_id)
-        return moved, resuming
+    def recover(self, store: UATStore, run_id: str) -> list[str]:
+        """Missions a dead process left mid-flight. The runtime finishes them from any step."""
+        return [m.mission_id for m in store.record.missions.values()
+                if m.mission_id.startswith(f"{run_id}:") and m.decision is None
+                and m.state in PRE_DECISION]
 
     def choose_run_id(self) -> tuple[str, bool]:
         st = self.state()
@@ -241,10 +221,9 @@ class Supervisor:
         prior = self.state()
         attempts = int(prior.get("attempts", 0)) + 1 if resuming else 1
         store = UATStore(self.ledger_path)
-        recovered, finishing = self.recover(store, run_id) if resuming else ([], [])
+        finishing = self.recover(store, run_id) if resuming else []
         self.save(run_id=run_id, status="running", attempts=attempts, focus=self.focus,
                   started_at=self.clock().isoformat(), resumed=resuming,
-                  recovered_interrupted_missions=recovered,
                   resuming_interrupted_missions=finishing, resources=res)
         self.beat("cycle_start")
         clients = [_Guarded(c, self) for c in self.clients_factory()]

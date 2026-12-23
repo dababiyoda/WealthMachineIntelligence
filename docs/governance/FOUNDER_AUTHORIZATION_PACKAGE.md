@@ -133,9 +133,13 @@ The commercial rehearsal (`src/swarm/rehearsal.py`) cannot be switched to live b
 
 ## Order and minimum set
 
-- **Minimum to send one lawful commercial email:** items 1, 4 and 6. Item 2 is practically required too.
-- **Minimum to collect one real payment:** items 1, 2, 3, 5 and 7.
-- **Rough out-of-pocket for the minimum, excluding counsel and insurance:**
+*Corrected 2026-12-23: this section used to list an LLC and a domain as needed for one email, and an LLC, EIN and Stripe for one payment. That overstated it.*
+
+- **To hold research conversations through introductions:** none of these items. Only the founder's authorization. See [`BUYER_TEST_PACKAGE.md`](BUYER_TEST_PACKAGE.md).
+- **To send one lawful commercial email (US):** an honest sender and subject, a valid postal address (item 4) and a working opt-out. A person may send it under their own name. A domain (item 6) helps delivery; it is not a legal condition.
+- **To collect one real payment:** written terms (item 7) and somewhere to receive it. An individual can invoice without an LLC, and carries the liability personally. Items 1 to 3 are the prudent route before touching client files. Item 5 is needed only to take cards.
+- **Not legal advice.** Selling to healthcare firms, or handling their files, needs counsel first (item 7).
+- **Rough out-of-pocket for the prudent route, excluding counsel and insurance:**
   - state filing (Florida example: $125);
   - PO box or virtual mailbox;
   - domain and email hosting;

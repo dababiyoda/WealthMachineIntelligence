@@ -11,7 +11,7 @@ import random
 import pytest
 
 from src.services.uat_store import UATStore
-from src.swarm import ModelError, RuntimeConfig, ScriptedClient, SwarmRuntime
+from src.swarm import ModelError, RuntimeConfig, ScriptedClient, SwarmRuntime, runtime
 from tests.test_swarm_runtime import script
 
 
@@ -84,9 +84,40 @@ def test_no_fault_changes_the_outcome_or_the_record(seed, tmp_path, monkeypatch)
     outcomes = [(e["args"]["mission_id"], e["args"]["stage"]) for e in events if e["op"] == "record_outcome"
                 and not e["args"]["mission_id"].endswith(":scout")]
     assert len(outcomes) == len(set(outcomes)), faults            # and nobody is credited twice
+    calm = [json.loads(line)["args"] for line in (tmp_path / "calm" / "ledger.jsonl").read_text().splitlines()
+            if json.loads(line)["op"] == "record_outcome"]
+    assert set(outcomes) == {(o["mission_id"], o["stage"]) for o in calm if o["mission_id"] in decided}, faults
     retired = [e for e in events if e["op"] == "retire_venture"]
     assert len(retired) == ("c1:dead-idea" in decided), faults
     assert not [e for e in events if e["op"] == "authorize_effect"]
     assert all(e["args"]["synthetic"] is True for e in events if e["op"] == "record_collection")
     kept = list((base / "out").rglob("*.json"))
     assert all(json.loads(p.read_text(encoding="utf-8")) is not None for p in kept)   # no half-written file
+
+
+@pytest.mark.parametrize("dies_at", ["review", "decide", "retire_venture", "record_outcome"])
+def test_a_verdict_given_before_the_crash_stands_and_its_paperwork_is_finished(dies_at, tmp_path, monkeypatch):
+    real = UATStore.execute
+
+    def execute(self, op, args):
+        if op == dies_at and not (op == "record_outcome" and args["stage"] == "diligence"):
+            raise Died
+        return real(self, op, args)
+    monkeypatch.setattr(UATStore, "execute", execute)
+    client = ScriptedClient("claude", script(dead=("Dead Idea", "Audit Prep Kits", "Grant Briefs")))
+    with pytest.raises(Died):
+        _cycle(tmp_path)(client)
+    monkeypatch.undo()
+
+    first = json.loads(next((tmp_path / "out").rglob("governor.json")).read_text())
+    judge = runtime.govern
+
+    def only_new(dossier, now):
+        assert dossier["opportunities"][0]["name"] != first["name"], "a verdict already given was judged again"
+        return judge(dossier, now)
+    monkeypatch.setattr(runtime, "govern", only_new)
+    _cycle(tmp_path)(client)
+    store = UATStore(str(tmp_path / "ledger.jsonl"))
+    assert store.record.missions[first["name"]].decision == "KILL"
+    assert {o.stage for o in store.swarm.outcomes if o.mission_id == first["name"]} >= {"diligence", "red_market"}
+    assert store.lifecycle.ventures[first["name"].split(":")[1]].state == "retired"

@@ -34,7 +34,7 @@ Both target one intended effect. PR #43 was built before the required search of 
 
 ## What is still owed
 
-- **Kernel work-board claim.** The procedure asks for a claim on `uniimente-kernel#96` before editing. The coordinating session reported posting it (comment 6853656353). This session cannot read Kernel issues, so it has not confirmed that. An authorized Kernel maintainer still has to reconcile it. A collaboration receipt is also in the PR #43 body.
+- **Kernel work-board claim.** The claim exists ([comment 6853656353](https://github.com/dababiyoda/uniimente-kernel/issues/96#issuecomment-6853656353)) and was read directly on 2026-12-23. It is out of date and has no reviewer. The refresh text and what a maintainer has to decide are in [`UAT_CONVERGENCE.md`](UAT_CONVERGENCE.md#work-board-claim).
 - **Live search: owed by no one here.** The Kernel research line (`foundry/research_line.py`, Kernel #136) already provides governed SearXNG search. An earlier draft of this record listed a WMI search adapter as a residual deficit. That was wrong: a second adapter would duplicate the Kernel's line and skip its ConsequenceGate.
 - **Closed 2026-12-15: live runs now keep every idea.** Before this, only `ingest` wrote the RailScout outbox. A live `run` dropped its non-GO ideas and any idea beyond `--max-opps`, which contradicted the founder's instruction to keep ideas and send them to RailScout. `run` now writes the same outbox, with unfinished ideas marked UNREVIEWED. Test coverage of the UAT code went from 90% to 99%, including every refusal guard.
 - **Buyer evidence.** None exists. A completed internal workflow is not buyer demand (founder, 2026-11-12).

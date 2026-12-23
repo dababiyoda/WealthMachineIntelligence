@@ -71,7 +71,6 @@ def test_crash_mid_cycle_then_restart_resumes_same_run_without_repaying(tmp_path
     assert _sup(tmp_path, [client]).tick() == EXIT_OK
     st = json.loads((tmp_path / "out" / "supervisor-state.json").read_text())
     assert st["run_id"] == run_id and st["resumed"] and st["status"] == "complete"
-    assert st["recovered_interrupted_missions"] == []
     assert st["resuming_interrupted_missions"] == [f"{run_id}:dead-idea"]
     resumed = calls[len(first):]
     assert not any(r == "Prometheus" for r, _ in resumed)            # scout not repaid
@@ -178,7 +177,6 @@ def test_hard_kill_then_restart_in_a_real_process(tmp_path):
     assert st2["run_id"] == st["run_id"] and st2["status"] == "complete"
     calls = (tmp_path / "calls.log").read_text().splitlines()
     assert calls.count("Prometheus") == 1                             # scout paid once in total
-    assert st2["recovered_interrupted_missions"] == []
     assert len(st2["resuming_interrupted_missions"]) == 1             # the cut-off mission is finished
     assert len(calls) - len(calls_before) > 8                         # untouched mission + the cut-off one
     ours = {k: m for k, m in _status(tmp_path)["result"]["missions"].items()
@@ -203,3 +201,20 @@ def test_sigterm_exits_cleanly_with_state_saved(tmp_path):
     p.communicate(timeout=60)
     assert p.returncode == 0
     assert json.loads((tmp_path / "out" / "supervisor-state.json").read_text())["run_id"] == st["run_id"]
+
+
+@pytest.mark.parametrize("state", ["PROPOSED", "SCOPED", "AUTHORIZED", "READY"])
+def test_a_mission_cut_off_before_it_started_is_finished_not_shelved(tmp_path, state):
+    order = ["PROPOSED", "SCOPED", "AUTHORIZED", "READY"]
+    sup = _sup(tmp_path, [ScriptedClient("claude", script())])
+    store = UATStore(sup.ledger_path)
+    store.execute("open_mission", {
+        "mission_id": "r1:audit-prep-kits", "venture_id": "audit-prep-kits", "owner": "Logos",
+        "reviewer": "Veritas", "bounded_outcome": "x", "active_bottleneck": "x",
+        "acceptance_criteria": "x", "deadline": "2027-01-01T00:00:00+00:00"})
+    for step in order[1:order.index(state) + 1]:
+        store.execute("transition", {"mission_id": "r1:audit-prep-kits", "state": step, "by": "Logos"})
+    assert sup.recover(store, "r1") == ["r1:audit-prep-kits"]
+    sup.save(run_id="r1", status="crashed", attempts=1)
+    assert sup.tick() == 0
+    assert UATStore(sup.ledger_path).record.missions["r1:audit-prep-kits"].decision == "VALIDATE"

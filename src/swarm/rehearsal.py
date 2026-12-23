@@ -19,6 +19,11 @@ Runs the whole money path once, end to end, with nothing real in it:
     reconciliation  processor events vs ledger collections vs accepted
                     deliveries; every mismatch is reported, none is fixed
     retention       churn, renewal and upsell over N periods
+    disruptions     optional, named per period: the processor is down, a capture succeeds
+                    but its reply is lost, webhooks go missing, customers or a channel
+                    are lost, capacity is short, delivery stops working, the market
+                    moves. Unfinished processor work is retried under its original key;
+                    two periods in a row without a paid unit end the venture
     reinvestment    a PLAN only: requires_human_approval True,
                     execution_authority False, no real cash exists
 
@@ -50,6 +55,14 @@ from .capabilities import CapabilityRegistry, slugify, tags_from_text
 
 class RehearsalRefusal(ValueError):
     """The rehearsal refuses an inadmissible step. Fails closed."""
+
+
+class ProcessorDown(RuntimeError):
+    """The processor did not answer. The call may or may not have taken effect."""
+
+
+DISRUPTIONS = ("processor_down", "reply_lost", "webhooks_lost", "customers_lost", "channel_lost",
+               "capacity_short", "delivery_lost", "market_shift")
 
 
 # -- assumptions ---------------------------------------------------------------
@@ -87,6 +100,7 @@ class RehearsalConfig:
     objection_rate: float = 0.6
     segments: tuple = DEFAULT_SEGMENTS
     objections: tuple = DEFAULT_OBJECTIONS
+    disruptions: tuple = ()                  # ((period, kind), ...), kinds in DISRUPTIONS
     out_dir: str = "runs/uat"
 
     def assumptions(self) -> dict:
@@ -94,6 +108,7 @@ class RehearsalConfig:
         d.pop("out_dir")
         d["segments"] = [asdict(s) for s in self.segments]
         d["objections"] = list(self.objections)
+        d["disruptions"] = [list(x) for x in self.disruptions]
         d["status"] = "stated assumptions, not evidence"
         return d
 
@@ -150,6 +165,7 @@ class SimulatedProcessor:
         self.events: list[dict] = []
         self._idem: dict[str, tuple] = {}
         self._handlers: list = []
+        self.down = self.reply_lost = self.webhooks_lost = False
         self._n_charge = 0
 
     def subscribe(self, handler) -> None:
@@ -165,6 +181,8 @@ class SimulatedProcessor:
         return event
 
     def _deliver(self, event: dict) -> None:
+        if self.webhooks_lost:
+            return
         for handler in list(self._handlers):
             handler(dict(event))
 
@@ -179,6 +197,8 @@ class SimulatedProcessor:
     def _idempotent(self, key: str, op: str, params: tuple, fn):
         if not key:
             raise RehearsalRefusal("every processor call needs an idempotency key")
+        if self.down:
+            raise ProcessorDown(op)
         if key in self._idem:
             prev_op, prev_params, result = self._idem[key]
             if (prev_op, prev_params) != (op, params):
@@ -186,6 +206,8 @@ class SimulatedProcessor:
             return result
         result = fn()
         self._idem[key] = (op, params, result)
+        if self.reply_lost and op == "capture":
+            raise ProcessorDown(op)                    # it happened, and the caller cannot know
         return result
 
     def _charge(self, charge_id: str) -> dict:
@@ -312,6 +334,7 @@ class CommercialRehearsal:
         if self.processor.mode != "test" or self.processor.livemode:
             raise RehearsalRefusal("a live processor cannot run a rehearsal")
         self.processor.subscribe(self._on_webhook)
+        self.unsettled: list[tuple] = []           # (unit, operation) the processor never confirmed
         self.mission_id: str | None = None
         self.seen_events: set[str] = set()
         self.duplicate_webhooks = 0
@@ -446,6 +469,9 @@ class CommercialRehearsal:
         if self.mission_id is not None:
             raise RehearsalRefusal("one rehearsal per instance")
         cfg, now = self.config, now or datetime.now(UTC)
+        unknown = sorted({k for _, k in cfg.disruptions} - set(DISRUPTIONS))
+        if unknown:
+            raise RehearsalRefusal(f"unknown disruptions: {unknown}")
         rng = random.Random(cfg.seed)
         name = str(opportunity.get("name") or "unnamed")
         mission_id = mission_id or f"rehearsal:{slugify(name)}:s{cfg.seed}"
@@ -513,45 +539,75 @@ class CommercialRehearsal:
         active = [r["buyer_id"] for r in responses if r["buys"]]
         churned, lifecycle = [], []
         reviewed = False
+        ended, unpaid_periods, p = None, 0, self.processor
+        wtp = {b["buyer_id"]: b["wtp_cents"] for b in buyers}
         for period in range(cfg.periods):
+            hit = {k for at, k in cfg.disruptions if at == period}
+            p.down, p.reply_lost, p.webhooks_lost = (k in hit for k in
+                                                     ("processor_down", "reply_lost", "webhooks_lost"))
+            if not p.down:
+                self._catch_up()
             if period > 0:
                 stay = []
                 for cust in active:
                     (churned if rng.random() < cfg.monthly_churn else stay).append(cust)
                 active = stay
-            batch = []
-            for cust in active:
-                batch.append(self._sell(mission_id, cust, period, "base", price, checklist, rng))
-                if period > 0 and rng.random() < cfg.upsell_rate:
-                    batch.append(self._sell(mission_id, cust, period, "upsell",
-                                            _cents(_usd(price) * cfg.upsell_price_ratio),
-                                            checklist, rng))
+            gone = set()
+            if "market_shift" in hit:                 # everyone now values it at 60% of before
+                wtp = {b: int(v * 0.6) for b, v in wtp.items()}
+                gone |= {c for c in active if wtp[c] < price}
+            if "customers_lost" in hit:               # the half who valued it most
+                gone |= set(sorted(active, key=lambda c: (-wtp[c], c))[:(len(active) + 1) // 2])
+            if "channel_lost" in hit and period == 0:
+                gone |= set(active)
+            churned += [c for c in active if c in gone]
+            active = [c for c in active if c not in gone]
+            served = active[:len(active) // 2] if "capacity_short" in hit else active
+            batch, unserved = [], len(active) - len(served)
+            for cust in served:
+                try:
+                    batch.append(self._sell(mission_id, cust, period, "base", price, checklist, rng,
+                                            broken="delivery_lost" in hit))
+                    if period > 0 and rng.random() < cfg.upsell_rate and "channel_lost" not in hit:
+                        batch.append(self._sell(mission_id, cust, period, "upsell",
+                                                _cents(_usd(price) * cfg.upsell_price_ratio),
+                                                checklist, rng, broken="delivery_lost" in hit))
+                except ProcessorDown:
+                    unserved += 1                      # nothing is delivered that was not authorized
             if not reviewed and batch:
                 reviewed = self._review(mission_id, batch)
                 if not reviewed:
                     for u in batch:
-                        self.processor.void(u.charge_id, idempotency_key=f"{u.unit_id}:void")
+                        self._settle(u, "void")
                     lifecycle.append({"period": period, "active": len(active),
                                       "units": len(batch), "accepted": 0, "upsells": 0,
                                       "stopped": "independent review rejected delivery"})
+                    ended = "independent review rejected delivery"
                     break
             for u in batch:
-                if u.accepted:
-                    self.processor.capture(u.charge_id, idempotency_key=f"{u.unit_id}:capture")
+                if self._settle(u, "capture" if u.accepted else "void") and u.accepted:
                     self._maybe_duplicate(rng)
-                else:
-                    self.processor.void(u.charge_id, idempotency_key=f"{u.unit_id}:void")
             for u in batch:                       # post-collection refunds and disputes
-                if not u.accepted:
+                if not u.accepted or p.charges[u.charge_id]["status"] != "captured":
                     continue
                 roll = rng.random()
                 if roll < cfg.refund_rate:
-                    self.processor.refund(u.charge_id, idempotency_key=f"{u.unit_id}:refund")
+                    p.refund(u.charge_id, idempotency_key=f"{u.unit_id}:refund")
                 elif roll < cfg.refund_rate + cfg.dispute_rate:
-                    self.processor.dispute(u.charge_id, idempotency_key=f"{u.unit_id}:dispute")
-            lifecycle.append({"period": period, "active": len(active),
-                              "units": len(batch), "accepted": sum(u.accepted for u in batch),
-                              "upsells": sum(u.kind == "upsell" for u in batch)})
+                    p.dispute(u.charge_id, idempotency_key=f"{u.unit_id}:dispute")
+            row = {"period": period, "active": len(active),
+                   "units": len(batch), "accepted": sum(u.accepted for u in batch),
+                   "upsells": sum(u.kind == "upsell" for u in batch)}
+            if hit:
+                row |= {"disruptions": sorted(hit), "unserved": unserved,
+                        "unsettled": len(self.unsettled)}
+            lifecycle.append(row)
+            unpaid_periods = 0 if row["accepted"] else unpaid_periods + 1
+            if unpaid_periods == 2:
+                ended = "two periods in a row without a paid unit"
+                break
+        p.down = p.reply_lost = p.webhooks_lost = False
+        self._catch_up()
 
         if self.collected:
             ex("transition", {"mission_id": mission_id, "state": "COLLECTED", "by": "Concord"})
@@ -569,6 +625,8 @@ class CommercialRehearsal:
                           "bought": sum(r["buys"] for r in responses),
                           "objections": dict(sorted(objections.items()))},
             "lifecycle": lifecycle, "churned": len(churned),
+            "ended": {"decision": "stop" if ended else "continue", "reason": ended,
+                      "synthetic": True, "evidence_about_the_market": False},
             "processor_events": len(self.processor.events),
             "reconciliation": recon, "reinvestment_plan": plan,
             "control_layer": layer, "tags": tags,
@@ -583,11 +641,29 @@ class CommercialRehearsal:
         return result
 
     # -- steps ----------------------------------------------------------------------------
-    def _sell(self, mission_id, cust, period, kind, cents, checklist, rng) -> _Unit:
+    def _settle(self, u: _Unit, op: str) -> bool:
+        """Capture or void. No answer means unknown: keep it, and ask again under the same key."""
+        try:
+            getattr(self.processor, op)(u.charge_id, idempotency_key=f"{u.unit_id}:{op}")
+            return True
+        except ProcessorDown:
+            self.unsettled.append((u, op))
+            return False
+
+    def _catch_up(self) -> None:
+        """Ask the processor for what an outage left unknown or unannounced. Repeats are harmless."""
+        waiting, self.unsettled = self.unsettled, []
+        for u, op in waiting:
+            self._settle(u, op)
+        for event in list(self.processor.events):
+            if event["id"] not in self.seen_events:
+                self.processor.redeliver(event["id"])
+
+    def _sell(self, mission_id, cust, period, kind, cents, checklist, rng, broken=False) -> _Unit:
         unit_id = f"{mission_id}:{cust}:p{period}:{kind}"
         charge = self.processor.authorize(cust, _usd(cents), idempotency_key=f"{unit_id}:auth")
         delivered = list(checklist)
-        if rng.random() < self.config.defect_rate:          # a defective unit misses one item
+        if rng.random() < self.config.defect_rate or broken:          # a defective unit misses one item
             delivered.pop(rng.randrange(len(delivered)))
         u = _Unit(unit_id, cust, period, kind, charge["id"], cents, list(checklist), delivered)
         u.accepted = acceptance_check(u.checklist, u.delivered)

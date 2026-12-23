@@ -15,7 +15,7 @@
 | Consequence classes (read_only to irreversible) | Kernel | WMI maps every action onto them in `src/services/uat_policy.py`; unknown actions are refused (C5, C7). **Done.** |
 | Capability grants | Kernel ConsequenceGate | The WMI store refuses every grant supplied by a caller (C6). The audit suggested validating grants here instead; refusing all of them is stricter, so no validator was built. **Done.** |
 | Portfolio allocation, kill-switch scopes, financial execution | Kernel | WMI supplies ranked assessments only (C12). Spec §13.3, §16.7, §21 and AG6 say so. **Done.** |
-| Outcome and provenance ledger | Kernel (target) | The WMI JSONL ledger is a stand-in, now hash-chained and tamper-evident (C13). `uat_store kernel_records` reads it back as Kernel DecisionRecords and OutcomeRecords. Removing the newest lines is not detectable without a second copy. **Done, within that limit.** |
+| Outcome and provenance ledger | Kernel (target) | The WMI JSONL ledger is a stand-in, now hash-chained and tamper-evident (C13). `uat_store kernel_records` reads it back as Kernel DecisionRecords and OutcomeRecords. Removing the newest lines while the program is closed is not detectable without a second copy. **Done, within that limit.** |
 | Venture evaluation and the venture lifecycle | WMI | `src/services/uat_lifecycle.py` enforces #15's lifecycle for ventures; #43's missions are the units of work inside each gate (C3). WMI refuses `controlled_pilot` and every later gate. **Done.** |
 | Decision verbs | Kernel at the boundary, WMI inside | Every governor verdict also leaves as a validated Kernel `VentureAssessment`, with the same packet id RailScout receives (C4). **Done.** |
 | Roles | WMI | #15's duty ids are the charter keys, and #43's bot names are aliases (C1). Every bot has one home, every charter is staffed or says why not, and each charter's prohibitions are in its prompt. The legal red team is Veritas and the legal producer is Aegis: different roles always, and different model lineages when two exist (C2). **Done.** |
@@ -38,9 +38,36 @@ One hole the audit missed was found and closed on the way: `open_mission` accept
 - **Needs the Kernel connected:** authenticated agent identities, verified approvals, scoped kill switches, and an independent copy of the ledger. Building WMI versions would create a second authority.
 - **Needed before a second real venture:** separate storage per venture (`EVAL-TENANT-001`). With no customer data in the system, it would protect nothing today.
 - **Upstream proposal:** the Kernel's Proposal has no idempotency key, expected postconditions or rollback. A Kernel maintainer decides whether to add them.
-- **Benchmark is older than the prompts.** Charter prohibitions were added to every prompt after the scores in `docs/benchmarks/` were measured. Re-run it before relying on those numbers for a model choice.
+- **The cycle benchmark is older than the prompts.** Charter prohibitions were added to every prompt after those scores were measured. The newer [architecture comparison](../benchmarks/COGNITION_2026-12-23.md) answers a different question: how many model calls a verdict is worth.
 
 ## Owed by people, not code
 
 - **Close #15 as merged into #43.** This is the author's or founder's action. A comment has been left on #15.
-- **Kernel work-board claim (`uniimente-kernel#96`).** The coordinating session reported posting the claim there on this work's behalf (comment 6853656353). This session cannot read Kernel issues, so it has not confirmed that. An authorized Kernel maintainer still has to reconcile it.
+- **Kernel work-board claim (`uniimente-kernel#96`).** Read directly on 2026-12-23. See "Work-board claim" below.
+
+## Integration order (checked 2026-12-23, nothing merged)
+
+The heads below merge without text conflicts, and the combined tree passes 632 tests: `main` ec82b80 with #43, #44, #45, #47, #50 and #51, Kernel 13a68372 installed, DALEOBANKS at 664ac98c and RAILSCOUT at 0c2c21c. The combination exists only in a scratch copy. #43 was at 25c2d8b.
+
+| Step | Merge | Why here | Undo |
+|---|---|---|---|
+| 1 | DALEOBANKS#96 (664ac98c) | #45 and #47 read `stated_evidence`, which DALEOBANKS `main` does not send. | Revert the merge |
+| 2 | WMI #44, then #45, #47, #50, #51 | They stack on the branch of #44. Each needs its base changed to `main` as the one below it lands. #50 carries the newest Kernel pin, 13a68372. | Revert in reverse order |
+| 3 | WMI #43 | Conflicts with none of them. Landing it after #50 moves the Kernel pin once, not twice. Keep #50's pin. | Revert the merge; the UAT ledger is a separate file that nothing else reads. A ledger written before hash-chaining is refused, not converted: start a new file and keep the old one |
+| 4 | RAILSCOUT#13 (0c2c21c) | Any time. Until it lands, ideas wait in WMI's outbox and nothing is lost. | Revert the merge |
+| Not yet | WMI #48 and #49 | Both conflict with #47's stack in `opportunity_intake.py`; #49 also in `ci.yml`. This is so with or without #43. Their author has to rebase. | |
+
+**Version hazard for the Kernel maintainer.** Three different Kernel commits are pinned across these PRs (4999acff in #43, e7dc0cbc in #44, 13a68372 in #50). All three call themselves version 0.1.2 with different contents, so `pip` may keep an installed copy instead of replacing it. CI is safe because it starts clean. A long-lived machine is not: reinstall with `--force-reinstall`, or give each boundary release its own version number.
+
+**Overlap to settle:** #48 adds underwriting critics to the same assessment path that #43's red team feeds. They do different jobs today: #48 judges Kernel packets, #43 judges ideas before they become packets. One owner should decide whether they stay separate.
+
+## Work-board claim
+
+- **What exists:** [comment 6853656353](https://github.com/dababiyoda/uniimente-kernel/issues/96#issuecomment-6853656353), 2026-11-13, relayed by another session. It calls itself a notice, not a lock. Its reviewer line reads "unassigned" and its recheck date passed on 2026-11-14.
+- **What is stale in it:** the head (0fc8223), the 26-file list (now over 100), and the question it left for the founder, which the 2026-12-15 ruling answered.
+- **Conflict:** none on files. No other claim on the board names #43's files. The open question is responsibility, with #48 above.
+- **What reconciling takes:** a maintainer or the founder names a reviewer and integrator for #43, and says whether #48 and #43 keep separate owners.
+
+Text ready to post as a new check-in, once the founder agrees:
+
+> **Check-in: WealthMachineIntelligence #43, replaces comment 6853656353.** Draft, consequence-inert, base `main`. The founder ruled on 2026-12-15 that #15 and #43 converge, with #43 as the first implementation; #15's branch is merged into it. Files: `src/services/uat_*`, `journal.py`, `desk_evidence.py`, `buyer_test.py`, `src/swarm/`, `spec/uat/`, `docs/governance/`, their tests, and one hook in `opportunity_intake.py`. No text conflict with #44, #45, #47, #48, #49, #50 or #51. Shared responsibility with #48 (critics) is unresolved. **Needed:** a named reviewer and integrator. No merge until then. A claim is a notice, not a lock or an authority.

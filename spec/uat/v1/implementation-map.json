@@ -117,7 +117,8 @@
       "tests": [
         "tests/test_uat_missions.py::TestSafeFailures::test_uncertain_external_result_blocks_instead_of_retrying",
         "tests/test_swarm_runtime.py::test_an_interrupted_mission_reuses_the_stages_it_already_paid_for",
-        "tests/test_swarm_rehearsal.py::test_idempotency_keys"
+        "tests/test_swarm_rehearsal.py::test_idempotency_keys",
+        "tests/test_rehearsal_disruptions.py::test_a_capture_whose_reply_was_lost_is_asked_again_and_charged_once"
       ],
       "gap": "Resume, stage reuse and unknown-result handling are tested. No real external action has ever been reconciled."
     },
@@ -165,7 +166,8 @@
       "status": "partial",
       "tests": [
         "tests/test_swarm_portable.py::test_export_import_on_a_fresh_dir_keeps_status_and_pending",
-        "tests/test_swarm_supervisor.py::test_hard_kill_then_restart_in_a_real_process"
+        "tests/test_swarm_supervisor.py::test_hard_kill_then_restart_in_a_real_process",
+        "tests/test_uat_chaos.py::test_no_fault_changes_the_outcome_or_the_record"
       ],
       "gap": "Backup, restore and crash recovery are tested. RTO and RPO are not measured."
     }
@@ -326,9 +328,10 @@
     "EVAL-DEPENDENCY-001": {
       "status": "partial",
       "tests": [
-        "tests/test_swarm_failover.py::test_runtime_with_failover_survives_a_dead_primary"
+        "tests/test_swarm_failover.py::test_runtime_with_failover_survives_a_dead_primary",
+        "tests/test_rehearsal_disruptions.py::test_a_venture_with_no_paying_customers_left_stops"
       ],
-      "gap": "Loss of a model server is covered. Loss of a customer, channel or payment processor is not modelled."
+      "gap": "Loss of a model server, a customer, a sales channel, delivery or the payment processor is rehearsed with synthetic customers. Real dependency concentration is unmeasured: there are no real customers."
     },
     "EVAL-RECOVERY-001": {
       "status": "partial",

@@ -7,6 +7,7 @@ import pytest
 
 from src.services import uat_store
 from src.services.uat_store import UATStore
+from src.swarm.capabilities import CapabilityRegistry
 from src.swarm.feedback import Knowledge
 
 AGENT = {"slot": "Concord", "lineage": "claude"}
@@ -86,3 +87,12 @@ def test_the_knowledge_journal_survives_an_interrupted_append(tmp_path):
     assert set(again.seeds) == {"one"}
     again._append([seed("three")])
     assert set(Knowledge(str(tmp_path)).seeds) == {"one", "three"}
+
+
+def test_a_half_written_capability_does_not_cost_the_others(tmp_path):
+    path = str(tmp_path / "capabilities.jsonl")
+    keep = CapabilityRegistry(path).retain("a", "objection_log", "x", tags=["t"], mission_id="m")
+    with open(path, "a", encoding="utf-8") as fh:
+        fh.write('{"op": "retain", "capab')
+    new = CapabilityRegistry(path).retain("b", "objection_log", "y", tags=["t"], mission_id="m")
+    assert set(CapabilityRegistry(path).capabilities) == {keep["capability_id"], new["capability_id"]}
