@@ -49,6 +49,7 @@ Scope: WealthMachine only. "Tested" means automated tests on invented data in th
 - A process that died between two ledger writes left its mission stuck for good. Only missions already running were resumed.
 - One half-written line in the capability registry stopped every later cycle.
 - A decided mission whose process then died was never credited, and its venture never retired.
+- A separate agent then proved eight more faults, all fixed (`test_resume_regressions.py`). The worst: after a restart, two ideas with long similar names could swap verdicts, and a legal hold a person had released could return.
 - The founder checklist listed an LLC and a domain as needed to send one email. They are not legal conditions.
 
 ## The bottleneck
