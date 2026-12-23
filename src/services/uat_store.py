@@ -10,11 +10,14 @@ same truth:
 Refused operations are never written: an operation is applied to the
 in-memory record first and persisted only if it succeeds. Appends hold an
 exclusive file lock and fsync, so concurrent writers serialize instead of
-interleaving. Read-only ops (status, route, tier, slot_review,
-contribution_plan) are not logged.
+interleaving. Read-only ops are not logged.
 
 Nothing here sends, spends, signs or publishes: execution_authority is
 False in every result.
+
+`kernel_records` reads the ledger back as Kernel DecisionRecords and
+OutcomeRecords. They are computed from the events, never stored beside them,
+so there is one truth and nothing to keep in step.
 """
 
 from __future__ import annotations
@@ -28,13 +31,19 @@ import sys
 from dataclasses import asdict, is_dataclass
 from datetime import datetime, timezone
 
-from .uat_missions import ControlRecord, Grant, MissionRefusal
-from .uat_swarm import Agent, Outcome, SwarmLedger, SwarmRefusal
+from .kernel_contracts import collection_outcome, decision_record
+from .uat_lifecycle import GRADES, LifecycleLedger, LifecycleRefusal
+from .uat_missions import DECISIONS, ROSTER, ControlRecord, MissionRefusal
+from .uat_swarm import Agent, SwarmLedger, SwarmRefusal, WorkAcceptance
 
 WRITE_OPS = ("register_agent", "open_mission", "transition", "claim", "save_artifact",
              "handoff", "respond_handoff", "review", "decide", "authorize_effect",
-             "record_effect_result", "record_collection", "record_outcome")
-READ_OPS = ("status", "route", "tier", "slot_review", "contribution_plan")
+             "record_effect_result", "record_collection", "record_outcome",
+             "open_venture", "lifecycle_transition", "set_posture", "retire_venture")
+READ_OPS = ("status", "route", "tier", "slot_review", "contribution_plan", "kernel_records")
+# Judged against a review date: the moment is fixed in the event so a replay agrees.
+_TIMED_OPS = ("open_venture", "lifecycle_transition", "set_posture", "retire_venture")
+REFUSALS = (MissionRefusal, SwarmRefusal, LifecycleRefusal)
 
 
 GENESIS = "0" * 64
@@ -70,6 +79,7 @@ class UATStore:
         self.path = path
         self.record = ControlRecord()
         self.swarm = SwarmLedger()
+        self.lifecycle = LifecycleLedger()   # no Kernel approval check wired: gates >= 7 refuse
         self.head = GENESIS
         self._replaying = True
         if os.path.exists(path):
@@ -83,7 +93,7 @@ class UATStore:
                         self.head = event["hash"]
                         try:
                             self._apply(event["op"], event["args"])
-                        except (MissionRefusal, SwarmRefusal) as exc:
+                        except REFUSALS as exc:
                             raise RuntimeError(f"ledger corrupt at line {n}: {exc}") from exc
         self._offset = os.path.getsize(path) if os.path.exists(path) else 0
         self._replaying = False
@@ -111,17 +121,13 @@ class UATStore:
         if op == "register_agent":
             return s.register(Agent(**a))
         if op == "open_mission":
-            a = dict(a)
             if a.get("grant"):
                 raise MissionRefusal("WMI cannot mint authority: grants arrive through the Kernel "
                                      "ConsequenceGate, which is not wired here. Open the mission "
                                      "without a grant.")
-                g = a["grant"]
-                a["grant"] = Grant(g["grant_id"], frozenset(g["actions"]), _dt(g["expires_at"]),
-                                   float(g.get("cash_cap_usd", 0.0)))
             return r.open(**a)
         if op == "transition":
-            return r.transition(a["mission_id"], a["state"], by=a["by"])
+            return r.transition(a["mission_id"], a["state"], by=a["by"], reason=a.get("reason", ""))
         if op == "claim":
             return r.claim(a["mission_id"], a["bot"], a["artifact_version"])
         if op == "save_artifact":
@@ -145,8 +151,67 @@ class UATStore:
                                        a.get("evidence_ref", ""), synthetic=bool(a["synthetic"]))
         if op == "record_outcome":
             a = dict(a, at=_dt(a.get("at")))
-            return s.record(Outcome(**a))
+            return s.record(WorkAcceptance(**a))
+        if op == "open_venture":
+            return self.lifecycle.open(a["venture_id"], a["source"], self._known(a["by"]), _dt(a["at"]))
+        if op == "lifecycle_transition":
+            who, verifier = self._known(a["requester"]), self._known(a["verifier"], outside=True)
+            return self.lifecycle.request_transition(
+                a["venture_id"], a["to_state"], a["evidence_refs"], who, verifier, _dt(a["at"]),
+                ceiling=self._evidence_ceiling(a["venture_id"]),
+                independent=self._independent(who, verifier), decision_ref=a.get("decision_ref"))
+        if op == "set_posture":
+            return self.lifecycle.set_posture(a["venture_id"], a["posture"],
+                                              self._known(a["by"], outside=True),
+                                              a["reason"], _dt(a["at"]))
+        if op == "retire_venture":
+            return self.lifecycle.retire(a["venture_id"], self._known(a["by"]), a["reason"],
+                                         _dt(a["at"]), a.get("reconciliation_ref", ""))
         raise ValueError(f"unknown write op {op!r}")
+
+    # -- what the ledger itself can vouch for ------------------------------------
+    def _known(self, actor: str, outside: bool = False) -> str:
+        if actor in ROSTER or actor in self.swarm.agents or (outside and actor.startswith("external:")):
+            return actor
+        raise LifecycleRefusal(f"{actor!r} is not a registered agent or roster role")
+
+    def _independent(self, requester: str, verifier: str) -> bool:
+        if verifier.startswith("external:"):
+            return True
+        a, b = self.swarm.agents.get(requester), self.swarm.agents.get(verifier)
+        return a is not None and b is not None and a.lineage != b.lineage
+
+    def _evidence_ceiling(self, venture_id: str) -> str:
+        """The strongest grade the ledger supports for a venture: E5 needs two separately
+        evidenced real collections, E4 one, E3 work accepted by an outside party. Below
+        that a claim rests on its verifier. Synthetic work supports nothing."""
+        ids = {m.mission_id for m in self.record.missions.values()
+               if m.venture_id == venture_id and not m.synthetic}
+        paid = {c["evidence_ref"] for c in self.record.collections
+                if c["mission_id"] in ids and not c["synthetic"]}
+        if paid:
+            return GRADES[5] if len(paid) > 1 else GRADES[4]
+        if any(o.mission_id in ids and o.accepted and self.swarm.effective_grade(o) == "external"
+               for o in self.swarm.outcomes):
+            return GRADES[3]
+        return GRADES[2]
+
+    def _kernel_records(self) -> dict:
+        decisions, outcomes, evidence = [], [], {}
+        if os.path.exists(self.path):
+            with open(self.path, encoding="utf-8") as fh:
+                for event in (json.loads(line) for line in fh if line.strip()):
+                    a = event["args"]
+                    if event["op"] == "review":
+                        evidence[a["mission_id"]] = [e for c in a.get("claims", [])
+                                                     for e in c.get("evidence", [])]
+                    elif event["op"] == "decide":
+                        decisions.append(decision_record(
+                            event, outcome=self.record.missions[a["mission_id"]].bounded_outcome,
+                            options=DECISIONS, evidence=evidence.get(a["mission_id"], [])))
+                    elif event["op"] == "record_collection" and not a["synthetic"]:
+                        outcomes.append(collection_outcome(event))
+        return {"decisions": decisions, "outcomes": outcomes}
 
     def _read(self, op: str, a: dict):
         now = _dt(a.get("now"))
@@ -154,7 +219,11 @@ class UATStore:
             return {"missions": {m.mission_id: {"state": m.state, "owner": m.owner,
                                                 "decision": m.decision, "synthetic": m.synthetic}
                                  for m in self.record.missions.values()},
+                    "ventures": {v.venture_id: {"state": v.state, "posture": v.posture}
+                                 for v in self.lifecycle.ventures.values()},
                     "agents": sorted(self.swarm.agents), **self.record.totals()}
+        if op == "kernel_records":
+            return self._kernel_records()
         if op == "route":
             return self.swarm.route(a["mission_id"], a["stage"], a["slot"], now, a.get("active"))
         if op == "tier":
@@ -173,6 +242,8 @@ class UATStore:
             raise ValueError(f"unknown op {op!r}; write ops {WRITE_OPS}, read ops {READ_OPS}")
         if os.getenv("UAT_SWARM_PAUSED", "").strip() not in ("", "0", "false"):
             raise MissionRefusal("UAT_SWARM_PAUSED is set; the ledger accepts no writes")
+        if op in _TIMED_OPS and not args.get("at"):
+            args = dict(args, at=datetime.now(timezone.utc).isoformat())
         os.makedirs(os.path.dirname(os.path.abspath(self.path)), exist_ok=True)
         with open(self.path, "a", encoding="utf-8") as fh:
             fcntl.flock(fh, fcntl.LOCK_EX)
@@ -200,7 +271,7 @@ def main(argv: list[str] | None = None) -> int:
     ns = p.parse_args(argv)
     try:
         out = UATStore(ns.db).execute(ns.op, json.loads(ns.args))
-    except (MissionRefusal, SwarmRefusal, ValueError, KeyError, TypeError) as exc:
+    except (ValueError, KeyError, TypeError) as exc:
         print(json.dumps({"ok": False, "refused": str(exc), "execution_authority": False}))
         return 1
     print(json.dumps(out, indent=2, default=str))

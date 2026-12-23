@@ -16,23 +16,26 @@ Runtime guards (pre-AG0; not a production claim):
   * budget        a per-cycle USD ceiling; the next call is refused once spent
   * isolation     a stage failure (refusal, truncation, bad JSON) blocks that
                   mission only; the cycle continues
-  * idempotency   missions already in the ledger are skipped; the scout
-                  result is cached per run, so a rerun resumes instead of
-                  repaying
+  * idempotency   missions already in the ledger are skipped; the scout and
+                  every finished stage are cached, so a rerun resumes instead
+                  of repaying
   * authority     no stage can send, spend, sign or publish; every
                   consequential step lands in the human decision queue
 """
 
 from __future__ import annotations
 
+import hashlib
 import json
 import os
 import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
+from src.services.kernel_contracts import packet_id
 from src.services.uat_governor import govern
 from src.services.uat_missions import TRANSITIONS
+from src.services.uat_policy import Policy
 from src.services.uat_store import UATStore
 
 from .capabilities import CapabilityRegistry
@@ -55,9 +58,9 @@ class BudgetExceeded(RuntimeError):
 
 @dataclass
 class RuntimeConfig:
-    cash_cap_usd: float = 0.0            # Alfonso's standing grant: $0 new spending
-    timebox_days: int = 30
-    min_gross_margin: float = 0.6
+    cash_cap_usd: float = Policy.loss_cap_usd      # one policy source: uat_policy.Policy
+    timebox_days: int = Policy.timebox_days
+    min_gross_margin: float = Policy.min_gross_margin
     max_opportunities: int = 4
     cycle_budget_usd: float = 25.0       # model + search spend per cycle
     max_model_calls: int = 60            # local inference is free of fees, not of resources
@@ -66,8 +69,28 @@ class RuntimeConfig:
     rehearse: bool = True          # synthetic commercial rehearsal for VALIDATE decisions
 
 
+def _lineages(client) -> tuple:
+    return tuple(getattr(client, "lineages", None) or (client.lineage,))
+
+
 def _slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", str(text).lower()).strip("-")[:60] or "unnamed"
+
+
+def _read_json(path: str) -> dict:
+    if not os.path.exists(path):
+        return {}
+    with open(path, encoding="utf-8") as fh:
+        return json.load(fh)
+
+
+def _write_json(path: str, data: dict) -> None:
+    tmp = f"{path}.tmp-{os.getpid()}"
+    with open(tmp, "w", encoding="utf-8") as fh:
+        json.dump(data, fh, indent=2)
+        fh.flush()
+        os.fsync(fh.fileno())
+    os.replace(tmp, path)
 
 
 class SwarmRuntime:
@@ -86,7 +109,7 @@ class SwarmRuntime:
     def _ensure_agents(self) -> None:
         slots = {spec[0] for spec in STAGES.values()}
         for slot in sorted(slots):
-            for lineage in self.clients:
+            for lineage in dict.fromkeys(lin for c in self.clients.values() for lin in _lineages(c)):
                 agent_id = f"{slot.lower()}-{lineage}"
                 if agent_id not in self.store.swarm.agents:
                     self.store.execute("register_agent", {"agent_id": agent_id, "slot": slot,
@@ -100,14 +123,20 @@ class SwarmRuntime:
         if self.model_calls >= self.config.max_model_calls:
             raise BudgetExceeded(f"cycle ceiling of {self.config.max_model_calls} model calls reached")
         self.model_calls += 1
-        slot, _, _, schema, web = STAGES[stage]
+        slot, _, _, schema, web, _ = STAGES[stage]
         agent_id = self.store.swarm.route(f"{key}:{stage}", stage, slot, now)["agent_id"]
         lineage = self.store.swarm.agents[agent_id].lineage
-        if avoid_lineage and lineage == avoid_lineage:
-            others = [lin for lin in self.clients if lin != avoid_lineage]
-            if others:                                   # cross-lineage review when possible
-                lineage, agent_id = others[0], f"{slot.lower()}-{others[0]}"
-        completion = self.clients[lineage].complete(system_prompt(stage), task, schema, web)
+        client = self.clients.get(lineage) or next(
+            (c for c in self.clients.values() if lineage in _lineages(c)), None)
+        if client is None:                               # best record belongs to a model not running now
+            client = next(iter(self.clients.values()))
+        if avoid_lineage and avoid_lineage in _lineages(client):
+            client = next((c for c in self.clients.values()   # cross-lineage review when possible
+                           if avoid_lineage not in _lineages(c)), client)
+        completion = client.complete(system_prompt(stage), task, schema, web)
+        # Credit whoever actually answered: a failover chain may have switched lineage.
+        served = getattr(client, "last_served_lineage", None) or client.lineage
+        agent_id = f"{slot.lower()}-{served}"
         self.spent_usd += completion.cost_usd
         return agent_id, completion.data, completion.cost_usd
 
@@ -297,11 +326,22 @@ class SwarmRuntime:
         ex = self.store.execute
         brief = json.dumps(opp)
         outputs, agents, costs = {}, {}, {}
+        self._open_venture(opp, mission_id, now)
+        paid_path = os.path.join(self.config.out_dir, _slug(mission_id), "paid-stages.json")
+        paid = _read_json(paid_path)
 
         def run(stage: str, task: str, avoid: str | None = None):
-            agent, data, cost = self._call(stage, mission_id, task, now, avoid)
+            # An interrupted mission re-asks the same question; reuse the answer already paid for.
+            asked = hashlib.sha256(f"{system_prompt(stage)}\0{task}".encode()).hexdigest()
+            done = paid.get(stage)
+            if done and done["asked"] == asked:
+                agent, data, cost = done["agent"], done["data"], done["cost"]
+            else:
+                agent, data, cost = self._call(stage, mission_id, task, now, avoid)
+                self._save(mission_id, stage, data)
+                paid[stage] = {"asked": asked, "agent": agent, "data": data, "cost": cost}
+                _write_json(paid_path, paid)
             outputs[stage], agents[stage], costs[stage] = data, agent, cost
-            self._save(mission_id, stage, data)
             return data
 
         analyst = run("diligence", f"Opportunity: {brief}")
@@ -331,12 +371,13 @@ class SwarmRuntime:
                               "min_gross_margin": self.config.min_gross_margin},
                    "opportunities": [{
                        "name": mission_id, "network_edge": False,
+                       "packet_id": self._packet_id(mission_id, opp),
                        "evidence": opp.get("evidence", []) + analyst.get("demand_evidence", []),
                        "red_team": red, "offer": outputs.get("offer", {}),
                        "finance": outputs.get("finance", {}),
                        "legal": outputs.get("legal", {"flags": []}),
                        "actions": outputs.get("gtm", {}).get("actions", [])}]}
-        verdict = govern(dossier)["decisions"][0]
+        verdict = govern(dossier, now)["decisions"][0]
         self._save(mission_id, "governor", verdict)
 
         ex("transition", {"mission_id": mission_id, "state": "REVIEW", "by": "Logos"})
@@ -347,6 +388,7 @@ class SwarmRuntime:
                       "repair": "; ".join(verdict["reasons"])})
         ex("decide", {"mission_id": mission_id, "verb": verdict["decision_verb"], "by": "Hegemony",
                       "rationale": "; ".join(verdict["reasons"])})
+        self._advance_venture(mission_id, opp, verdict, now)
 
         for stage, agent in agents.items():
             if stage in RED_STAGES:
@@ -358,6 +400,38 @@ class SwarmRuntime:
         return {"mission_id": mission_id, "name": opp["name"], **verdict,
                 "offer": outputs.get("offer"), "finance": outputs.get("finance"),
                 "gtm": outputs.get("gtm"), "evidence": urls}
+
+    # -- the venture the mission serves -------------------------------------------
+    @staticmethod
+    def _packet_id(mission_id: str, opp: dict) -> str:
+        """The id of the OpportunityPacket the outbox will carry for this idea."""
+        name = _slug(opp["name"])
+        return packet_id(_slug(mission_id[: -len(name) - 1]), name)
+
+    def _open_venture(self, opp: dict, mission_id: str, now: datetime) -> None:
+        venture = self.store.lifecycle.ventures.get(_slug(opp["name"]))
+        if venture is None or venture.state == "retired":
+            self.store.execute("open_venture", {"venture_id": _slug(opp["name"]), "by": "Prometheus",
+                                                "source": mission_id, "at": now.isoformat()})
+
+    def _advance_venture(self, mission_id: str, opp: dict, verdict: dict, now: datetime) -> None:
+        """A model's cited sources are E1: they can form an opportunity and nothing more.
+        A venture held for counsel stays held however often it is rerun; a person releases it."""
+        venture = self.store.lifecycle.ventures[_slug(opp["name"])]
+        vid, at, why = venture.venture_id, now.isoformat(), "; ".join(verdict["reasons"])
+        if verdict["decision"] == GO and venture.state == "signal" and venture.posture == "active":
+            self.store.execute("lifecycle_transition", {
+                "venture_id": vid, "to_state": "opportunity", "requester": "Logos",
+                "verifier": "Veritas", "at": at, "evidence_refs": [{
+                    "packet_id": self._packet_id(mission_id, opp), "evidence_grade": "E1",
+                    "venture_id": vid, "scope": "opportunity",
+                    "review_at": (now + timedelta(days=90)).isoformat()}]})
+        elif verdict["decision"] == "KILL" and venture.state != "retired":
+            self.store.execute("retire_venture", {"venture_id": vid, "by": "Hegemony",
+                                                  "reason": why, "at": at})
+        elif verdict["decision"] == "HOLD_FOR_COUNSEL" and venture.posture == "active":
+            self.store.execute("set_posture", {"venture_id": vid, "posture": "held",
+                                               "by": "Hegemony", "reason": why, "at": at})
 
     # -- bookkeeping -------------------------------------------------------------
     def _save(self, mission_id: str, stage: str, data: dict) -> None:

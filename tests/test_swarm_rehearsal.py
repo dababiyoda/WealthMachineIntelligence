@@ -155,6 +155,7 @@ def test_synthetic_recorded_as_real_is_refused(tmp_path):
     assert store.record.totals()["real_collected_usd"] == 0.0
 
 
+@pytest.mark.uat_eval("EVAL-IDEMP-001")
 def test_duplicate_webhook_does_not_double_count(tmp_path):
     _store, reh, _ = _run(tmp_path, duplicate_webhook_rate=0.0)
     gross = reh.reconcile()["ledger"]["gross_usd"]
@@ -174,6 +175,7 @@ def test_duplicates_in_the_run_are_ignored(tmp_path):
     assert r["reconciliation"]["matched"]
 
 
+@pytest.mark.uat_eval("EVAL-IDEMP-001")
 def test_idempotency_keys(tmp_path):
     p = SimulatedProcessor()
     a = p.authorize("c1", 10.0, idempotency_key="k1")

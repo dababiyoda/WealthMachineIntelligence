@@ -56,7 +56,6 @@ import signal
 import sys
 import tempfile
 import threading
-import time
 from datetime import datetime, timezone
 
 from src.services.uat_missions import TRANSITIONS
@@ -141,6 +140,10 @@ class _Guarded:
         self.client, self.sup = client, supervisor
         self.lineage = client.lineage
         self.lineages = getattr(client, "lineages", (client.lineage,))
+
+    @property
+    def last_served_lineage(self):
+        return getattr(self.client, "last_served_lineage", None)
 
     def complete(self, system, task, schema, web):
         if self.sup.stop_requested.is_set():

@@ -16,10 +16,11 @@ export const meta = {
 const A = args || {}
 const FOCUS = A.focus || 'recurring, paid, physical-world problems reachable through a personal network in the United States'
 const NETWORK = A.network || 'not provided: infer access edges only from the focus, and mark network_edge false unless the access is stated'
+// Defaults mirror src/services/uat_policy.py; tests/test_uat_conformance.py keeps them equal.
 const POLICY = {
-  loss_cap_usd: A.loss_cap_usd ?? 500,
+  loss_cap_usd: A.loss_cap_usd ?? 0,
   timebox_days: A.timebox_days ?? 30,
-  min_gross_margin: A.min_gross_margin ?? 0.4,
+  min_gross_margin: A.min_gross_margin ?? 0.6,
   min_sources: 2,
 }
 const MAX_OPPS = A.max_opportunities ?? 6
@@ -194,7 +195,7 @@ if (pool.length > opps.length) log(`Not validated this run (cap ${MAX_OPPS}): ${
 // ---------------------------------------------------------------- Validate
 const RED_LENSES = [
   { lens: 'market', bot: 'Veritas (Evidence, Falsification and Acceptance)', ask: 'Refute demand: is the problem really paid for, recurring, and not already solved cheaply? Is the "low competition" claim false?' },
-  { lens: 'legal', bot: 'Aegis (Permissions, Risk and Resilience)', ask: 'Refute lawfulness: licensing, consumer protection, privacy, platform terms, securities (Howey) if members or others invest money.' },
+  { lens: 'legal', bot: 'Veritas (Evidence, Falsification and Acceptance)', ask: 'Refute lawfulness: licensing, consumer protection, privacy, platform terms, securities (Howey) if members or others invest money.' },
   { lens: 'people', bot: 'Strategos (Mission Operations and Production Coordination)', ask: 'Refute execution: incentive conflicts inside a friends-and-family team, who does the unglamorous delivery, what happens when a member quits.' },
 ]
 

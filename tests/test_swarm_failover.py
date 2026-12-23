@@ -131,6 +131,7 @@ def test_assert_independent_refuses_shared_lineage():
     assert_independent([f, ScriptedClient("grok", ok({}))])
 
 
+@pytest.mark.uat_eval("EVAL-DEPENDENCY-001")
 def test_runtime_with_failover_survives_a_dead_primary(tmp_path):
     primary = ScriptedClient("local", down())
     backup = ScriptedClient("local", script(dead=("Dead Idea",)))

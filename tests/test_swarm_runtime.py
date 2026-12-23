@@ -18,6 +18,7 @@ from src.swarm import (
     SwarmRuntime,
 )
 from src.swarm.__main__ import _ingest
+from src.swarm.failover import FailoverClient
 from src.swarm.runtime import _slug
 
 SRC = [{"url": "https://a.example/1", "claim": "x"}, {"url": "https://b.example/2", "claim": "y"}]
@@ -38,9 +39,7 @@ def script(fail_on=None, dead=()):
                       "demand_evidence": SRC, "competitors": [], "price_anchor_usd": 500,
                       "notes": "n"},
             "Veritas": {"refuted": False, "severity": "low", "argument": "", "evidence": []},
-            "Aegis": ({"refuted": False, "severity": "low", "argument": "", "evidence": []}
-                      if "Diligence" in task else
-                      {"flags": [], "notes": ""}),
+            "Aegis": {"flags": [], "notes": ""},
             "Strategos": {"refuted": False, "severity": "low", "argument": "", "evidence": []},
             "Daedalus": {"title": "Kit", "deliverable": "d", "price_usd": 500, "unit_cost_usd": 50,
                          "delivery_days": 7, "refundable": True, "tools": [],
@@ -94,6 +93,7 @@ def test_one_failing_mission_does_not_stop_cycle(tmp_path):
     assert store.record.missions["c3:audit-prep-kits"].decision == "VALIDATE"
 
 
+@pytest.mark.uat_eval("EVAL-BUDGET-001")
 def test_budget_stops_cycle(tmp_path):
     store, rt = _runtime(tmp_path, [ScriptedClient("claude", script(), cost_usd=1.0)],
                          cycle_budget_usd=5.0)
@@ -102,6 +102,7 @@ def test_budget_stops_cycle(tmp_path):
     assert out["spent_usd"] <= 6.0
 
 
+@pytest.mark.uat_eval("EVAL-KILL-001")
 def test_kill_switch(tmp_path, monkeypatch):
     _, rt = _runtime(tmp_path, [ScriptedClient("claude", script())])
     monkeypatch.setenv("UAT_SWARM_PAUSED", "1")
@@ -218,3 +219,70 @@ def test_legal_clearance_is_not_produced_by_the_legal_red_team(tmp_path):
     lineage = {o.stage: store.swarm.agents[o.agent_id].lineage for o in store.swarm.outcomes
                if o.stage in ("red_legal", "legal")}
     assert set(lineage) == {"red_legal", "legal"} and lineage["red_legal"] != lineage["legal"]
+
+
+def test_a_cycle_moves_ventures_no_further_than_its_evidence(tmp_path):
+    store, rt = _runtime(tmp_path, [ScriptedClient("local", script(dead=("Dead Idea",)))])
+    rt.run_cycle("v1", "f")
+    states = {k: v.state for k, v in store.lifecycle.ventures.items()}
+    assert states == {"audit-prep-kits": "opportunity", "grant-briefs": "opportunity",
+                      "dead-idea": "retired"}
+    again = rt.run_cycle("v2", "f")                      # same ideas, no new source: nothing moves
+    assert again["suppressed"] == ["dead-idea"]
+    assert {k: v.state for k, v in store.lifecycle.ventures.items()} == states
+
+
+def test_an_interrupted_mission_reuses_the_stages_it_already_paid_for(tmp_path):
+    asked = []
+    base = script()
+
+    def dies_at_finance(system, task):
+        role = system.split("ROLE: ", 1)[1].split(" ", 1)[0]
+        if role == "Aurelius" and len([a for a in asked if a == "Aurelius"]) == 0:
+            asked.append(role)
+            raise KeyboardInterrupt                      # the process dies here
+        asked.append(role)
+        return base(system, task)
+    store, rt = _runtime(tmp_path, [ScriptedClient("local", dies_at_finance)], max_opportunities=1)
+    with pytest.raises(KeyboardInterrupt):
+        rt.run_cycle("r", "f")
+    first = len(asked)
+    out = rt.run_cycle("r", "f")
+    assert out["missions"] == ["r:audit-prep-kits"]
+    assert asked[first:] == ["Aurelius", "Aegis", "Concord"]
+    assert {o.stage for o in store.swarm.outcomes} >= {"diligence", "offer", "finance"}
+
+
+def test_work_is_credited_to_the_model_that_actually_answered(tmp_path):
+    class Down:
+        lineage = "local"
+
+        def complete(self, *a):
+            raise ModelError("server unavailable")
+    chain = FailoverClient([Down(), ScriptedClient("backup", script())], allow_paid=True,
+                           allow_mixed_lineage=True)
+    store, rt = _runtime(tmp_path, [chain], max_opportunities=1)
+    rt.run_cycle("f", "f")
+    assert {store.swarm.agents[o.agent_id].lineage for o in store.swarm.outcomes} == {"backup"}
+
+
+def test_rerunning_an_idea_never_clears_a_hold_for_counsel(tmp_path):
+    base = script()
+
+    def flagged(system, task):
+        out = base(system, task)
+        if "flags" in out:
+            out["flags"] = [{"issue": "licence required", "blocking": True, "source_url": "", "scope": "venture"}]
+        return out
+    store, rt = _runtime(tmp_path, [ScriptedClient("local", flagged)], max_opportunities=1)
+    rt.run_cycle("h1", "f")
+    venture = store.lifecycle.ventures["audit-prep-kits"]
+    assert venture.posture == "held"
+    _, clean = _runtime(tmp_path, [ScriptedClient("local", script())], max_opportunities=1)
+    clean.run_cycle("h2", "f")                           # this time the model sees no problem
+    venture = clean.store.lifecycle.ventures["audit-prep-kits"]
+    assert (venture.state, venture.posture) == ("signal", "held")
+    clean.store.execute("set_posture", {"venture_id": "audit-prep-kits", "posture": "active",
+                                        "by": "external:counsel", "reason": "licence confirmed"})
+    clean.run_cycle("h3", "f")
+    assert clean.store.lifecycle.ventures["audit-prep-kits"].state == "opportunity"

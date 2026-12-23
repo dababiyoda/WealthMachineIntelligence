@@ -49,13 +49,14 @@ import zlib
 from datetime import datetime, timezone
 
 from src.services.uat_governor import govern
+from src.services.uat_policy import Policy
 from src.services.uat_store import UATStore
 
 from .model import Completion, ModelError, ScriptedClient
 from .roles import AUTHORITY, FINANCE, GTM, LEGAL, OFFER, _obj, _SOURCES, _STR, _BOOL
 from .runtime import RuntimeConfig, SwarmRuntime, _slug
 
-POLICY = {"loss_cap_usd": 0.0, "timebox_days": 30, "min_gross_margin": 0.6}
+POLICY = {k: getattr(Policy, k) for k in ("loss_cap_usd", "timebox_days", "min_gross_margin")}
 
 # name, sources, paid demand, legal blocker, price, unit cost, delivery days, worst-case loss
 _LIBRARY = [
@@ -142,9 +143,9 @@ def _evidence_in(task: str) -> list[dict]:
 
 def _role(system: str) -> str:
     slot = system.split("ROLE: ", 1)[-1].split(" ", 1)[0]
-    if slot == "Aegis":
-        return "red_legal" if "REFUTE" in system else "legal"
-    return {"Logos": "diligence", "Veritas": "red_market", "Strategos": "red_ops",
+    if slot == "Veritas":
+        return "red_legal" if "REFUTE lawfulness" in system else "red_market"
+    return {"Logos": "diligence", "Aegis": "legal", "Strategos": "red_ops",
             "Daedalus": "offer", "Aurelius": "finance", "Concord": "gtm",
             "Prometheus": "scout", "Solo": "solo"}.get(slot, slot)
 

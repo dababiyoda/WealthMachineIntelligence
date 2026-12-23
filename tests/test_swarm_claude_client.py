@@ -57,11 +57,13 @@ def test_refusal_and_truncation_raise(stop, match):
         ClaudeClient(client=FakeSDK([_resp(stop)])).complete("s", "t", {}, web=False)
 
 
+@pytest.mark.uat_eval("EVAL-TOOL-001")
 def test_invalid_json_raises():
     with pytest.raises(ModelError, match="invalid JSON"):
         ClaudeClient(client=FakeSDK([_resp("end_turn", text="not json")])).complete("s", "t", {}, False)
 
 
+@pytest.mark.uat_eval("EVAL-EVID-001")
 def test_citations_must_come_from_retrieved_search_results():
     """A paid model with web search still cannot cite a page it never retrieved."""
     body = ('{"demand_evidence": [{"url": "https://real.example.org/a", "claim": "x"},'

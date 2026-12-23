@@ -39,6 +39,7 @@ def test_signed_identity_is_not_a_demo_lookup(configured):
     {"exp": None}, {"exp": "99999999999"}, {"exp": True},
     {"role": []}, {"permissions": "admin"}, {"username": []},
 ])
+@pytest.mark.uat_eval("EVAL-IAM-001")
 def test_bad_claims_rejected(configured, claims):
     assert configured.verify_token(token(**claims)) is None
 
@@ -94,6 +95,7 @@ def test_missing_configuration_fails_closed(configured, monkeypatch, missing):
 
 @pytest.mark.parametrize("path", ["/api/opportunities/intake", "/api/ventures/evaluate",
                                 "/api/v1/ventures/"])
+@pytest.mark.uat_eval("EVAL-IAM-001")
 def test_protected_routes_reject_literals(configured, path):
     from src.api.main import app
     client = TestClient(app)

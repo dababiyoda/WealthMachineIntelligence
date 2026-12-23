@@ -82,7 +82,7 @@
       "gate": 9,
       "purpose": "Prove that acquisition, delivery, collection, retention, and incident handling repeat without hidden founder improvisation.",
       "minimum_evidence": ["second_independent_customer_or_cohort", "repeatable_acquisition", "standard_delivery", "collection", "retention_window", "acceptable_economics", "incident_resolution"],
-      "exit_evidence": ["another operator or bounded pod executes the workflow", "outcomes remain inside approved variance", "contribution margin and cash survival meet the venture charter"],
+      "exit_evidence": ["another operator or bounded cell executes the workflow", "outcomes remain inside approved variance", "contribution margin and cash survival meet the venture charter"],
       "failure_actions": ["standardize", "reduce_scope", "return_to_paid_launch", "pause", "retire"]
     },
     {

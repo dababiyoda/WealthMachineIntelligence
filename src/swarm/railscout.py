@@ -13,20 +13,15 @@ atomically, so redelivery is safe and the receiver deduplicates.
 
 from __future__ import annotations
 
-import hashlib
 import json
 import os
-import uuid
 from datetime import datetime, timezone
 
 from adapters.contract_validation import validate_contract
 
+from src.services.kernel_contracts import packet_id, sha_ref
+
 CREATED_BY = "spiffe://uniimente.internal/wealthmachine/uat"
-NAMESPACE = uuid.UUID("5b1e7d2c-3a8f-4c61-9e0b-7f2d4a6c8e10")
-
-
-def _sha(text: str) -> str:
-    return "sha256:" + hashlib.sha256(text.encode("utf-8")).hexdigest()
 
 
 def _packet(run: str, decision: dict, opp: dict, full: dict, now: datetime) -> dict:
@@ -38,7 +33,7 @@ def _packet(run: str, decision: dict, opp: dict, full: dict, now: datetime) -> d
     reasons = decision.get("reasons") or ["no reason recorded"]
     risks = [r.get("argument", "")[:400] for r in red if r.get("refuted")] + reasons
     packet = {
-        "packet_id": str(uuid.uuid5(NAMESPACE, f"{run}:{decision['name']}")),
+        "packet_id": packet_id(run, decision["name"]),
         "schema_version": "1.0",
         "created_by": CREATED_BY,
         "created_at": now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
@@ -55,7 +50,7 @@ def _packet(run: str, decision: dict, opp: dict, full: dict, now: datetime) -> d
         "capital_requirement_usd": 0,
         "key_risks": [r for r in risks if r][:10] or ["unassessed"],
         "wedge_to_control_path": scout.get("edge") or scout.get("access_edge") or "unstated",
-        "evidence_refs": sorted({_sha(e["url"]) for e in opp.get("evidence", []) if e.get("url")}),
+        "evidence_refs": sorted({sha_ref(e["url"]) for e in opp.get("evidence", []) if e.get("url")}),
     }
     return validate_contract(packet, "opportunity-packet")
 

@@ -133,6 +133,7 @@ class TestSafeFailures:
         with pytest.raises(MissionRefusal, match="repair path"):
             rec.review(m.mission_id, "Veritas", criteria_met=False, claims=[])
 
+    @pytest.mark.uat_eval("EVAL-GOV-001")
     def test_producer_cannot_self_accept(self):
         rec = ControlRecord()
         m = _running(rec)

@@ -31,8 +31,7 @@ def honest(ideas):
             "Logos": {"verdict": "viable", "demand_evidence": cited, "competitors": [],
                       "price_anchor_usd": 500, "notes": "n"},
             "Veritas": {"refuted": False, "severity": "low", "argument": "", "evidence": []},
-            "Aegis": ({"refuted": False, "severity": "low", "argument": "", "evidence": []}
-                      if "Diligence" in task else {"flags": [], "notes": ""}),
+            "Aegis": {"flags": [], "notes": ""},
             "Strategos": {"refuted": False, "severity": "low", "argument": "", "evidence": []},
             "Daedalus": {"title": "Kit", "deliverable": "d", "price_usd": 500, "unit_cost_usd": 50,
                          "delivery_days": 7, "refundable": True, "tools": [],
@@ -148,6 +147,7 @@ def test_new_evidence_reopens_a_dead_end(tmp_path):
     (lambda r: r["strengthened_packet"].pop("pain_owner"), "Kernel-valid"),
     (lambda r: r["strengthened_opportunity"].update(evidence=[A]), "fewer than two"),
 ])
+@pytest.mark.uat_eval("EVAL-MEM-001")
 def test_untrustworthy_refinements_are_rejected(tmp_path, mutate, reason):
     returns = str(tmp_path / "returns")
     rt, out = _rt(tmp_path, [idea("Audit Prep", A)])
@@ -160,6 +160,7 @@ def test_untrustworthy_refinements_are_rejected(tmp_path, mutate, reason):
     assert Knowledge(out).pending_seeds() == []                 # nothing learned from it
 
 
+@pytest.mark.uat_eval("EVAL-MEM-001")
 def test_duplicate_and_conflicting_redelivery(tmp_path):
     returns = str(tmp_path / "returns")
     rt, out = _rt(tmp_path, [idea("Audit Prep", A)])

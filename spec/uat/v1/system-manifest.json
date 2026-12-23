@@ -14,10 +14,18 @@
     "threat_model": "spec/uat/v1/threat-model.json",
     "evaluation_suite": "spec/uat/v1/evaluation-suite.json",
     "production_acceptance_gates": "spec/uat/v1/production-acceptance-gates.json",
-    "agent_contract_schema": "spec/uat/v1/schemas/agent-contract.schema.json",
-    "evidence_record_schema": "spec/uat/v1/schemas/evidence-record.schema.json",
-    "action_request_schema": "spec/uat/v1/schemas/action-request.schema.json"
+    "gate_evidence_ref_schema": "spec/uat/v1/schemas/gate-evidence-ref.schema.json",
+    "implementation_map": "spec/uat/v1/implementation-map.json",
+    "kernel_evidence_schema": "contracts/kernel/evidence.schema.json",
+    "kernel_capability_grant_schema": "contracts/kernel/capability-grant.schema.json",
+    "kernel_decision_schema": "contracts/kernel/decision.schema.json",
+    "kernel_outcome_schema": "contracts/kernel/outcome.schema.json",
+    "kernel_event_schema": "contracts/kernel/event.schema.json",
+    "kernel_opportunity_packet_schema": "contracts/kernel/opportunity-packet.schema.json",
+    "kernel_venture_assessment_schema": "contracts/kernel/venture-assessment.schema.json",
+    "kernel_venture_cell_charter_schema": "contracts/kernel/venture-cell-charter.schema.json"
   },
+  "kernel_owned": ["constitution", "authority matrix and reserved matters", "capability grants", "action proposals", "portfolio allocation", "financial execution", "kill-switch scopes", "outcome and provenance ledger"],
   "non_claims": [
     "This specification does not establish that the current repository is production-grade.",
     "This specification does not establish a venture success probability.",

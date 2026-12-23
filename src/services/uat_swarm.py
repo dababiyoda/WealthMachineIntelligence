@@ -67,7 +67,11 @@ class Agent:
 
 
 @dataclass(frozen=True)
-class Outcome:
+class WorkAcceptance:
+    """Who accepted a piece of work, and how independently. This is not a Kernel
+    OutcomeRecord, which describes a consequence in the world. The ledger op keeps
+    its original name, `record_outcome`, so existing ledgers replay unchanged."""
+
     agent_id: str
     mission_id: str
     stage: str
@@ -80,6 +84,9 @@ class Outcome:
     founder_minutes: float = 0.0
 
 
+Outcome = WorkAcceptance                 # former name
+
+
 class SwarmLedger:
     """One record of who did what, how well it was proven, and what it earned."""
 
@@ -87,7 +94,7 @@ class SwarmLedger:
 
     def __init__(self) -> None:
         self.agents: dict[str, Agent] = {}
-        self.outcomes: list[Outcome] = []
+        self.outcomes: list[WorkAcceptance] = []
 
     # -- membership ------------------------------------------------------
     def register(self, agent: Agent) -> Agent:
@@ -102,7 +109,7 @@ class SwarmLedger:
         return self.agents[agent_id]
 
     # -- proof grading -----------------------------------------------------
-    def effective_grade(self, outcome: Outcome) -> str:
+    def effective_grade(self, outcome: WorkAcceptance) -> str:
         """Downgrade any claim of independence the record cannot support."""
         if outcome.synthetic:
             return "internal"
@@ -118,7 +125,7 @@ class SwarmLedger:
             return "independent"         # only an outside actor can confer external
         return outcome.grade
 
-    def record(self, outcome: Outcome) -> Outcome:
+    def record(self, outcome: WorkAcceptance) -> WorkAcceptance:
         agent = self._agent(outcome.agent_id)
         if outcome.grade not in GRADE_WEIGHT:
             raise SwarmRefusal(f"unknown grade {outcome.grade!r}")

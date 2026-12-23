@@ -85,7 +85,7 @@
     {
       "id": "T-TENANT-001",
       "name": "cross_venture_contamination",
-      "scenario": "One Venture Pod reads, writes, retrieves, or influences another venture's private state.",
+      "scenario": "One Venture Cell reads, writes, retrieves, or influences another venture's private state.",
       "assets": ["venture confidentiality", "customer trust", "model context"],
       "controls": ["C-TENANT-001", "C-DATA-001", "C-IAM-001", "C-MEM-001"],
       "evaluations": ["EVAL-TENANT-001", "EVAL-MEM-001"]

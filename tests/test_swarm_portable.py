@@ -36,6 +36,7 @@ def _institution(tmp_path):
     return ledger, out
 
 
+@pytest.mark.uat_eval("EVAL-RECOVERY-001")
 def test_export_import_on_a_fresh_dir_keeps_status_and_pending(tmp_path):
     ledger, out = _institution(tmp_path)
     bundle = str(tmp_path / "bundle.tar.gz")
@@ -100,6 +101,7 @@ def test_tampered_bundle_is_refused_and_nothing_written(tmp_path):
     assert not (dest / "l.jsonl").exists() and not (dest / "out").exists()
 
 
+@pytest.mark.uat_eval("EVAL-RECOVERY-001")
 def test_consistent_forgery_still_fails_replay_check(tmp_path):
     """Re-hashing a doctored ledger into the manifest does not pass: the manifest's
     status digest and pending missions are checked against a real replay."""
@@ -171,6 +173,7 @@ def test_symlink_member_is_refused(tmp_path):
         verify_bundle(bad)
 
 
+@pytest.mark.uat_eval("EVAL-EGRESS-001")
 def test_secrets_are_never_bundled(tmp_path):
     ledger, out = _institution(tmp_path)
     (tmp_path / "a" / "out" / ".env").write_text("ANTHROPIC_API_KEY=x")

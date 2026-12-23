@@ -81,6 +81,7 @@ DECISIONS = ("VALIDATE", "COMMIT", "RECONFIGURE", "STAGE-GATE", "PARK", "KILL")
 from src.services.uat_policy import GRANTED_ACTIONS, UnknownAction, classify
 
 EXTERNAL_ACTIONS = GRANTED_ACTIONS             # one policy: src/services/uat_policy.py
+OPTIONAL_FIELDS = ("origin_group", "synthetic", "grant")
 REQUIRED_FIELDS = ("mission_id", "venture_id", "owner", "reviewer", "bounded_outcome",
                    "active_bottleneck", "acceptance_criteria", "deadline")
 HANDOFF_FIELDS = ("mission_id", "artifact_ref", "artifact_version", "from_bot", "to_bot",
@@ -123,6 +124,7 @@ class Mission:
     spent_usd: float = 0.0
     decision: str | None = None
     pending_handoff: dict | None = None
+    blocked_by: str | None = None
     history: list = field(default_factory=list)
 
 
@@ -176,6 +178,10 @@ class ControlRecord:
         missing = [f for f in REQUIRED_FIELDS if not fields.get(f)]
         if missing:
             raise MissionRefusal(f"mission contract missing fields: {missing}")
+        # State, decision, spend and claims are earned through operations, never declared at opening.
+        extra = sorted(set(fields) - set(REQUIRED_FIELDS) - set(OPTIONAL_FIELDS))
+        if extra:
+            raise MissionRefusal(f"a mission cannot be opened with {extra}; the record sets them")
         if fields["mission_id"] in self.missions:
             raise MissionRefusal(f"mission {fields['mission_id']} already exists")
         for bot in (fields["owner"], fields["reviewer"]):
@@ -188,13 +194,27 @@ class ControlRecord:
         self._log(m, "opened", owner=m.owner)
         return m
 
-    def transition(self, mission_id: str, new_state: str, by: str) -> Mission:
+    def transition(self, mission_id: str, new_state: str, by: str, reason: str = "") -> Mission:
         m = self._get(mission_id)
+        if m.state == "BLOCKED" and new_state != "CLOSED":
+            # Releasing a hold: someone on the mission other than whoever set it, on the record.
+            if by not in (m.owner, m.reviewer):
+                raise MissionRefusal(f"{by} is neither owner nor reviewer of {mission_id}")
+            if by == m.blocked_by:
+                raise MissionRefusal(f"{by} blocked {mission_id} and cannot release its own hold")
+            if not reason:
+                raise MissionRefusal("releasing a hold needs the reason it no longer applies")
+            self._move(m, new_state, by)
+            self._log(m, "hold_released", by=by, blocked_by=m.blocked_by, reason=reason)
+            m.blocked_by = None
+            return m
         if by != m.owner:                     # no name-based override: names are not identity
             raise MissionRefusal(f"{by} does not own {mission_id}")
         if new_state in ("ACCEPTED", "REJECTED"):
             raise MissionRefusal("acceptance is the reviewer's verdict; use review()")
         self._move(m, new_state, by)
+        if new_state == "BLOCKED":
+            m.blocked_by = by
         return m
 
     def claim(self, mission_id: str, bot: str, artifact_version: int) -> Mission:
@@ -225,7 +245,7 @@ class ControlRecord:
             cls = classify(action)
         except UnknownAction as exc:
             raise MissionRefusal(str(exc)) from None
-        if m.state in ("BLOCKED", "REJECTED") or m.decision in ("PARK", "KILL"):
+        if m.state in ("BLOCKED", "REJECTED", "INCIDENT", "CLOSED") or m.decision in ("PARK", "KILL"):
             raise MissionRefusal(f"{mission_id} is {m.decision or m.state}; no effect is admissible")
         if cls == "irreversible":
             raise MissionRefusal(f"'{action}' is irreversible: a founder decision, never admissible here")
@@ -240,7 +260,8 @@ class ControlRecord:
                 raise MissionRefusal(f"cash cap ${g.cash_cap_usd:,.2f} would be exceeded")
         m.spent_usd += amount_usd
         self._log(m, "authorized", action=action, amount_usd=amount_usd)
-        return {"mission_id": mission_id, "action": action, "permitted": True,
+        # Admissible under WMI policy. It is not Kernel authorization and executes nothing.
+        return {"mission_id": mission_id, "action": action, "policy_admissible": True,
                 "execution_authority": False}
 
     def record_effect_result(self, mission_id: str, action: str, status: str) -> Mission:
@@ -250,7 +271,7 @@ class ControlRecord:
             raise MissionRefusal(f"unknown effect status {status!r}")
         self._log(m, "effect", action=action, status=status)
         if status == "unknown":
-            m.state = "BLOCKED"
+            m.state, m.blocked_by = "BLOCKED", m.owner
             self._log(m, "reconcile_before_retry", action=action)
         return m
 

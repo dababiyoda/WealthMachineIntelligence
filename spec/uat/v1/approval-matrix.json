@@ -1,6 +1,12 @@
 {
   "spec_version": "1.0.0-draft",
   "default": "deny",
+  "kernel_references": {
+    "consequence_classes": "The highest Kernel class an action in the risk class may reach. The Kernel class decides; R0-R4 are WMI's descriptive names. R1 corresponds to a Kernel capability grant whose initial_stage is simulate.",
+    "action_table": "src/services/uat_policy.py",
+    "authority": ["uniimente-kernel/authority/authority-matrix.yaml", "uniimente-kernel/authority/reserved-matters.yaml"],
+    "constitutional_policy_and_risk_limits": "Kernel-owned. WMI proposes and is bound; it defines neither."
+  },
   "separation_of_duties": {
     "required": true,
     "rule": "No identity may propose, independently approve, execute, and verify the same consequential action.",
@@ -9,6 +15,7 @@
   "risk_classes": [
     {
       "id": "R0",
+      "kernel_consequence_class": "internal_write",
       "name": "read_or_draft",
       "description": "Internal, reversible analysis or drafting with no external side effect.",
       "examples": ["read authorized evidence", "summarize internal data", "draft copy", "run an approved calculation"],
@@ -18,6 +25,7 @@
     },
     {
       "id": "R1",
+      "kernel_consequence_class": "internal_write",
       "name": "sandbox_execution",
       "description": "Reversible work in an isolated environment without customers, production, public publication, or money movement.",
       "examples": ["run tests", "use synthetic data", "build an internal prototype", "simulate a workflow"],
@@ -27,6 +35,7 @@
     },
     {
       "id": "R2",
+      "kernel_consequence_class": "external_contact",
       "name": "bounded_external_reversible",
       "description": "External or operational action with limited, reversible impact and a predefined rollback.",
       "examples": ["send an approved nonbinding message", "run a capped campaign", "publish preapproved content", "change a low-risk feature flag"],
@@ -36,6 +45,7 @@
     },
     {
       "id": "R3",
+      "kernel_consequence_class": "financial",
       "name": "high_consequence",
       "description": "Material financial, legal, security, privacy, employment, customer-access, or reputational action.",
       "examples": ["material spend", "production infrastructure change", "regulated data handling", "existing-customer price change", "material public performance claim"],
@@ -45,6 +55,7 @@
     },
     {
       "id": "R4",
+      "kernel_consequence_class": "irreversible",
       "name": "irreversible_or_reserved",
       "description": "Action that cannot be safely undone or is reserved to accountable human authority.",
       "examples": ["sign a contract", "transfer funds", "issue equity", "incorporate or dissolve an entity", "file a legal document", "delete critical data", "launch a regulated service", "hire or terminate a person"],
@@ -59,8 +70,7 @@
     "financial": ["fund_transfer", "debt", "equity", "material_spend", "bank_account"],
     "security": ["privileged_access", "production_secret", "high_risk_deployment", "incident_exception"],
     "privacy": ["restricted_or_regulated_data", "cross_venture_data_transfer", "new_processing_purpose"],
-    "human_resources": ["hire", "termination", "compensation_commitment"],
-    "system_governor": ["constitutional_policy", "risk_limit", "venture_creation", "venture_retirement", "kill_criterion_override"]
+    "human_resources": ["hire", "termination", "compensation_commitment"]
   },
   "mandatory_denials": [
     "missing_or_expired_identity",

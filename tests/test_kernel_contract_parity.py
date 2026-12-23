@@ -9,6 +9,7 @@ Translations through the adapter preserve the law on both directions.
 import hashlib
 import json
 import uuid
+from importlib.resources import files
 from pathlib import Path
 
 import pytest
@@ -30,6 +31,20 @@ class TestPinnedSchemas:
             kc.PINNED_SCHEMA_HASHES["opportunity-packet"]
         assert _sha(SCHEMAS / "venture-assessment.schema.json") == \
             kc.PINNED_SCHEMA_HASHES["venture-assessment"]
+
+    @pytest.mark.parametrize("name", sorted(kc.PINNED_SCHEMA_HASHES))
+    @pytest.mark.uat_eval("EVAL-SUPPLY-001")
+    def test_every_vendored_schema_is_pinned_and_says_what_the_installed_kernel_says(self, name):
+        vendored = SCHEMAS / f"{name}.schema.json"
+        installed = files("contracts").joinpath(f"{name}.schema.json").read_bytes()
+        assert _sha(vendored) == kc.PINNED_SCHEMA_HASHES[name]
+        assert json.loads(vendored.read_bytes()) == json.loads(installed)
+        if name in kc.KERNEL_IDENTICAL:
+            assert vendored.read_bytes() == installed
+
+    def test_no_unpinned_schema_is_vendored(self):
+        assert {p.name.removesuffix(".schema.json") for p in SCHEMAS.iterdir()} == \
+            set(kc.PINNED_SCHEMA_HASHES)
 
     def test_vendored_schemas_are_kernel_v11(self):
         packet = json.loads((SCHEMAS / "opportunity-packet.schema.json").read_text())

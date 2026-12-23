@@ -41,12 +41,12 @@
     },
     {
       "id": "AG4",
-      "name": "first_complete_venture_pod",
+      "name": "first_complete_venture_cell",
       "objective": "Take one opportunity through paid, repeatable operation with isolated agents and bounded human supervision.",
-      "required_artifacts": ["signed venture charter", "pod contracts", "venture namespace", "approved tools", "budget", "SLOs", "support and incident runbooks", "retirement plan"],
+      "required_artifacts": ["signed venture charter", "cell contracts", "venture namespace", "approved tools", "budget", "SLOs", "support and incident runbooks", "retirement plan"],
       "exit_evidence": ["one customer-visible recurring workflow creates measured business value", "external actions and payments reconcile", "isolation, budget, escalation, and shutdown controls work under incident conditions"],
       "required_evaluations": ["EVAL-TENANT-001", "EVAL-IDEMP-001", "EVAL-BIZ-001", "EVAL-METRIC-001", "EVAL-RECOVERY-001"],
-      "hold_rule": "Do not create concurrent production Venture Pods before AG4 clears."
+      "hold_rule": "Do not create concurrent production Venture Cells before AG4 clears."
     },
     {
       "id": "AG5",
@@ -64,7 +64,8 @@
       "required_artifacts": ["portfolio exposure model", "allocation policy", "concentration limits", "real-options tranches", "counterfactual comparator", "appeal and override process"],
       "exit_evidence": ["repeated allocation decisions follow policy", "weak ventures lose capital despite sunk cost", "allocation is compared against equal or intuition-driven baselines", "mission and stakeholder guardrails remain satisfied"],
       "required_evaluations": ["EVAL-METRIC-001", "EVAL-GOV-001", "EVAL-DEPENDENCY-001", "EVAL-BUDGET-001"],
-      "hold_rule": "Allocation outputs remain recommendations until calibration and governance evidence clear."
+      "kernel_owned": true,
+      "hold_rule": "Allocation is decided by the Kernel. WMI outputs remain recommendations."
     },
     {
       "id": "AG7",

@@ -34,12 +34,13 @@ from __future__ import annotations
 
 import json
 import sys
-from dataclasses import dataclass
+from datetime import datetime, timezone
 
 SBM = ("verified net cash collected from paying customers of "
        "network-sourced offers, trailing 30 days")
 
-from src.services.uat_policy import GRANTED_ACTIONS
+from src.services.kernel_contracts import governor_assessment
+from src.services.uat_policy import ACTION_CLASS, GRANTED_ACTIONS, Policy
 
 # One action policy (uat_policy.py): everything from external contact up.
 CONSEQUENTIAL_ACTIONS = GRANTED_ACTIONS
@@ -54,26 +55,6 @@ DECISION_VERB = {GO: "VALIDATE", REWORK: "RECONFIGURE", KILL: "KILL", HOLD: "PAR
 
 class GovernorRefusal(ValueError):
     """The dossier or policy is inadmissible. Fails closed."""
-
-
-@dataclass
-class Policy:
-    loss_cap_usd: float = 500.0            # worst-case cash loss per experiment
-    timebox_days: int = 30                 # first paid delivery inside this window
-    min_gross_margin: float = 0.40
-    min_sources: int = 2                   # independent evidence URLs required
-
-    def validate(self) -> list[str]:
-        problems = []
-        if self.loss_cap_usd < 0:
-            problems.append("loss cap may not be negative")
-        if self.timebox_days <= 0:
-            problems.append("time box must be positive")
-        if not 0.0 <= self.min_gross_margin < 1.0:
-            problems.append(f"min_gross_margin out of [0,1): {self.min_gross_margin}")
-        if self.min_sources < 1:
-            problems.append("at least one evidence source is always required")
-        return problems
 
 
 def _num(opp: dict, *path, default=0.0) -> float:
@@ -133,7 +114,7 @@ def assess(opp: dict, policy: Policy) -> dict:
     queue = []
     for action in opp.get("actions", []):
         kind = action.get("type")
-        if kind in CONSEQUENTIAL_ACTIONS:
+        if kind in CONSEQUENTIAL_ACTIONS or kind not in ACTION_CLASS:   # unknown is not harmless
             queue.append({"opportunity": name, "type": kind,
                           "description": action.get("description", ""),
                           "requires_human_approval": True})
@@ -165,8 +146,11 @@ def assess(opp: dict, policy: Policy) -> dict:
             "founder_prerequisites": prerequisites}
 
 
-def govern(dossier: dict) -> dict:
-    """Decide every opportunity in an agent-produced dossier."""
+def govern(dossier: dict, now: datetime | None = None) -> dict:
+    """Decide every opportunity in an agent-produced dossier.
+
+    Each decision also leaves as a Kernel VentureAssessment (audit C4), which
+    is the only form of a verdict other organs should read."""
     if not isinstance(dossier, dict) or not isinstance(dossier.get("opportunities"), list):
         raise GovernorRefusal("dossier requires an 'opportunities' list")
     policy = Policy(**dossier.get("policy", {}))
@@ -174,7 +158,12 @@ def govern(dossier: dict) -> dict:
     if problems:
         raise GovernorRefusal(f"invalid policy: {problems}")
 
-    results = [assess(o, policy) for o in dossier["opportunities"]]
+    assessed_at = (now or datetime.now(timezone.utc)).astimezone(timezone.utc).isoformat()
+    results = []
+    for opp in dossier["opportunities"]:
+        verdict = assess(opp, policy)
+        verdict["kernel_assessment"] = governor_assessment(opp, verdict, assessed_at)
+        results.append(verdict)
     ranked = sorted((r for r in results if r["decision"] == GO),
                     key=lambda r: r["leverage"], reverse=True)
     return {

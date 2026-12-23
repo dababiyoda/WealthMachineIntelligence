@@ -13,6 +13,9 @@ from src.services.uat_governor import (GO, HOLD, KILL, REWORK, GovernorRefusal,
                                        govern, main)
 
 
+POLICY = {"loss_cap_usd": 500.0}         # these ideas risk $300; the default cap is $0
+
+
 def _opp(**kw):
     base = dict(
         name="bookkeeping-cleanup-for-trades",
@@ -32,12 +35,12 @@ def _opp(**kw):
 
 
 def _decide(**kw):
-    return govern({"opportunities": [_opp(**kw)]})["decisions"][0]
+    return govern({"policy": POLICY, "opportunities": [_opp(**kw)]})["decisions"][0]
 
 
 class TestGates:
     def test_clean_opportunity_goes_to_human_queue(self):
-        out = govern({"opportunities": [_opp()]})
+        out = govern({"policy": POLICY, "opportunities": [_opp()]})
         assert out["decisions"][0]["decision"] == GO
         assert out["ranked_go"] == ["bookkeeping-cleanup-for-trades"]
         assert [q["type"] for q in out["human_decision_queue"]] == ["contact"]
@@ -80,7 +83,7 @@ class TestGates:
     def test_institution_prerequisite_listed_once_not_held(self):
         legal = {"flags": [{"issue": "local business licence", "blocking": True,
                             "scope": "institution"}]}
-        out = govern({"opportunities": [_opp(name="a", legal=legal), _opp(name="b", legal=legal)]})
+        out = govern({"policy": POLICY, "opportunities": [_opp(name="a", legal=legal), _opp(name="b", legal=legal)]})
         assert [d["decision"] for d in out["decisions"]] == [GO, GO]
         assert out["founder_prerequisites"] == ["local business licence"]
 
@@ -90,23 +93,30 @@ class TestGates:
         assert d["decision"] == HOLD
         assert d["human_queue"][0]["type"] == "raise_capital"
 
+    def test_default_policy_allows_no_new_spending(self):
+        assert govern({"opportunities": [_opp()]})["decisions"][0]["decision"] == REWORK
+
+    def test_unclassified_action_reaches_the_human_queue(self):
+        d = _decide(actions=[{"type": "wire_money", "description": "pay the vendor"}])
+        assert [q["type"] for q in d["human_queue"]] == ["wire_money"]
+
     def test_killed_ideas_queue_nothing(self):
         assert _decide(evidence=[])["human_queue"] == []
 
 
 class TestRankingAndAuthority:
     def test_network_edge_ranks_first_at_equal_economics(self):
-        out = govern({"opportunities": [_opp(name="cold", network_edge=False),
+        out = govern({"policy": POLICY, "opportunities": [_opp(name="cold", network_edge=False),
                                         _opp(name="warm", network_edge=True)]})
         assert out["ranked_go"] == ["warm", "cold"]
 
     def test_decision_verbs_never_commit(self):
-        out = govern({"opportunities": [_opp(name="go"), _opp(name="dead", evidence=[])]})
+        out = govern({"policy": POLICY, "opportunities": [_opp(name="go"), _opp(name="dead", evidence=[])]})
         verbs = {d["name"]: d["decision_verb"] for d in out["decisions"]}
         assert verbs == {"go": "VALIDATE", "dead": "KILL"}
 
     def test_authority_is_never_granted(self):
-        out = govern({"opportunities": [_opp()]})
+        out = govern({"policy": POLICY, "opportunities": [_opp()]})
         assert out["execution_authority"] is False
         assert out["requires_human_approval"] is True
 

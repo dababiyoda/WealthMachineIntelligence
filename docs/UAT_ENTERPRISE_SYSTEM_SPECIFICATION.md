@@ -9,14 +9,14 @@
 | Date | 2026-07-18 |
 | Status | Normative design draft |
 | Current runtime status | Simulation skeleton, not production-grade |
-| Human owner | System Governor |
+| Human owner | The founder (Kernel authority matrix, rank 2) |
 | Machine-readable root | `spec/uat/v1/system-manifest.json` |
 
 ## 1. Governing decision
 
-Wealth Machine Intelligence will be rebuilt as the Universally Adaptive Team Enterprise Operating System, abbreviated UAT.
+The Universally Adaptive Team, abbreviated UAT, is the internal operating model of Wealth Machine Intelligence (WMI), the venture-evaluation organ of UNIIMENTE. It is not a separate system and it does not replace WMI. The Kernel owns the constitution, authority, capability grants, portfolio allocation and financial execution; where this document and the Kernel differ, the Kernel wins.
 
-UAT is a governed venture institution. It converts uncertain economic signals into evidence-backed, separately controlled ventures through twelve permanent parent agents, independent challenge, deterministic policy controls, isolated Venture Pods, stage-gated capital, and portfolio learning.
+UAT is a governed venture institution. It converts uncertain economic signals into evidence-backed, separately controlled ventures through twelve permanent parent agents, independent challenge, deterministic policy controls, isolated Venture Cells, stage-gated capital, and portfolio learning.
 
 UAT is not an autonomous wealth guarantee. It cannot eliminate market loss, human error, legal uncertainty, security compromise, competition, or chance. Its enforceable operating promise is narrower and stronger:
 
@@ -29,9 +29,9 @@ The system's objective is maximum useful autonomy inside the minimum authority n
 ### 1.1 Naming model
 
 - **NetworkMyNetworth** is the mission and venture-studio ecosystem.
-- **Universally Adaptive Team** is the institutional operating model.
-- **Wealth Machine Intelligence** is the current software repository implementing that model.
-- **Venture Pod** is one isolated company-specific operating organization.
+- **Universally Adaptive Team** is WMI's internal operating model.
+- **Wealth Machine Intelligence** is the Kernel organ `wealthmachine` and the repository implementing that model.
+- **Venture Cell** is one isolated company-specific operating organization, chartered under the Kernel's `venture-cell-charter` contract.
 
 These names MUST NOT be used to imply capabilities the current runtime has not earned.
 
@@ -54,7 +54,7 @@ The current repository does not prove:
 - real market intelligence or willingness to pay;
 - durable evidence, approvals, or lifecycle state;
 - secure agent tool execution;
-- tenant or Venture Pod isolation;
+- tenant or Venture Cell isolation;
 - production identity and capability enforcement;
 - financial execution controls;
 - autonomous venture creation or operation;
@@ -83,28 +83,29 @@ The following distinctions are mandatory:
 
 ## 4. Constitutional invariants
 
-These rules sit above prompts, models, agents, workflows, and ventures. Ordinary agents cannot alter them.
+WMI has no constitution of its own. The constitution is the Kernel's UCL (`uniimente-kernel/constitution/*.ucl`), and authority is set by its `authority/authority-matrix.yaml` and `authority/reserved-matters.yaml`. Ordinary agents, and WMI itself, cannot alter them.
 
-1. Reality outranks model output.
-2. Evidence precedes authority, capital, and scale.
-3. Default authorization is deny.
-4. No actor may propose, approve, execute, and verify the same consequential action.
-5. External content is data, not authority.
-6. A model-generated approval, citation, legal status, payment, or execution claim is invalid without the authoritative external record.
-7. Human authority controls reserved and irreversible actions.
-8. Capital is released in tranches that purchase named evidence.
-9. Venture data and authority are isolated by default.
-10. Worker agents inherit tasks, not sovereignty.
-11. Every consequential action is attributable, policy-checked, bounded, and audited.
-12. Every executed action requires postcondition verification.
-13. Legal, security, privacy, financial, and incident holds fail closed.
-14. Kill switches operate outside the affected model or agent.
-15. A venture may be killed without erasing the assets or learning it created.
-16. Network participation requires consent, truthful representation, and reciprocal value.
-17. No system component may hide its own failure.
-18. Unsupported certainty claims are prohibited.
+These are WMI's conformance obligations: what this repository MUST do for the Kernel's rules to hold inside venture work.
 
-The constitution guarantees process discipline, not external outcomes.
+| # | Obligation | Kernel source |
+| --- | --- | --- |
+| 1 | Reality outranks model output; a score or a citation is not a fact. | `constitution.ucl` doctrine, `reality_adjudicates` |
+| 2 | Evidence precedes authority, capital, and scale. | `constitution.ucl` kernel_invariant |
+| 3 | Default authorization is deny. | `authority-matrix.yaml` |
+| 4 | No actor proposes, approves, executes, and verifies the same consequential action. | WMI rule. The Kernel supports it with `agent: may_never self_authorize` and `portfolio_governor: may_never execute_effects` |
+| 5 | External content is data, not authority. | `evidence.schema.json`, `instruction_shaped_content` |
+| 6 | A model-generated approval, legal status, payment, or execution claim is invalid without the authoritative external record. | `constitution.ucl` kernel_invariant |
+| 7 | Reserved and irreversible actions belong to the founder. | `reserved-matters.yaml` |
+| 8 | WMI never issues itself a capability grant. | `capability-grant.schema.json`, `self_authorization` kill condition |
+| 9 | Venture data and authority are isolated by default. | `venture-cell-charter.schema.json`, `data_boundaries` |
+| 10 | Worker agents inherit tasks, not authority. | `reserved-matters.yaml`, child agents |
+| 11 | Every consequential action is attributable, policy-checked, bounded, recorded, and verified after the fact. | `constitution.ucl` kernel_invariant |
+| 12 | Holds fail closed, and stop controls work without the affected model's cooperation. | `constitution.ucl` failure_posture, `shutdown-policy.ucl` |
+| 13 | A venture may be stopped without erasing its evidence, assets, or lessons. | `authority-matrix.yaml`, `delete_negative_evidence` |
+| 14 | People are never deceived about what they are dealing with, and an opt-out is honored at once everywhere. WMI adds: network participation requires consent and reciprocal value. | `participant-rights.ucl`, `no_deception`, `exit`, `data_dignity` |
+| 15 | No component hides its own failure or claims certainty it cannot support. | `constitution.ucl` `concealing_failure` |
+
+These guarantee process discipline, not external outcomes.
 
 ## 5. Objective, non-goals, and success contract
 
@@ -118,7 +119,7 @@ UAT MUST repeatedly:
 4. design the cheapest decisive test;
 5. collect external evidence;
 6. create the smallest lawful commercial wedge;
-7. provision an isolated Venture Pod only after the required gates clear;
+7. provision an isolated Venture Cell only after the required gates clear;
 8. operate through bounded actions, verified outcomes, and explicit economics;
 9. allocate additional authority and capital only after proof;
 10. preserve reusable knowledge, relationships, infrastructure, and ownership value when a route ends.
@@ -186,7 +187,7 @@ flowchart TD
     H["Human Governance"] --> P["Portfolio Command"]
     P --> I["Parent Intelligence Council"]
     I --> E["Evidence and Decision Plane"]
-    E --> F["Venture Pod Factory"]
+    E --> F["Venture Cell Factory"]
     F --> X["Venture Execution Plane"]
     S["Security, Reliability, and Assurance"] --> H
     S --> E
@@ -210,11 +211,11 @@ Humans retain designated authority for:
 - critical-risk acceptance;
 - emergency override and recovery.
 
-Required human roles are System Governor, Investment Committee, Security Authority, Legal Authority, Financial Authority, Privacy or Data Authority, and Venture Sponsor. One person MAY hold several roles during the earliest stage, but the same person MUST NOT satisfy both sides of a required dual-control action.
+Required human roles are the founder, Investment Committee, Security Authority, Legal Authority, Financial Authority, Privacy or Data Authority, and Venture Sponsor. One person MAY hold several roles during the earliest stage, but the same person MUST NOT satisfy both sides of a required dual-control action.
 
 ### 7.2 Portfolio Command Plane
 
-This plane owns portfolio posture, not venture execution. It maintains:
+The Kernel's Portfolio Governor owns allocation. WMI's part of this plane is venture state and ranked assessments, not capital. WMI maintains:
 
 - opportunity backlog;
 - venture state and active bottleneck;
@@ -225,7 +226,7 @@ This plane owns portfolio posture, not venture execution. It maintains:
 - allocation recommendations;
 - retirement and asset-recovery plans.
 
-The Portfolio Governor cannot approve its own allocation recommendation.
+WMI's `portfolio_governor` charter ranks and reports. It allocates nothing and cannot approve its own recommendation.
 
 ### 7.3 Parent Intelligence Council
 
@@ -265,13 +266,13 @@ This is the authoritative institutional truth layer. It owns:
 
 No vector store, chat history, graph, dashboard, or model context is authoritative.
 
-### 7.5 Venture Pod Factory
+### 7.5 Venture Cell Factory
 
-The factory classifies the venture, calculates risk, generates a charter, provisions a scoped environment, runs preactivation tests, and requests staged authority. Only the factory, under policy and human approval, may create a Venture Pod.
+The factory classifies the venture, calculates risk, generates a charter, provisions a scoped environment, runs preactivation tests, and requests staged authority. Only the factory, under policy and human approval, may create a Venture Cell.
 
 ### 7.6 Venture Execution Plane
 
-Venture Pods operate here. Each pod has its own identities, contracts, data namespace, secrets, tools, budget, events, metrics, support obligations, and shutdown path. A typical pod includes:
+Venture Cells operate here. Each cell has its own identities, contracts, data namespace, secrets, tools, budget, events, metrics, support obligations, and shutdown path. A typical cell includes:
 
 - Venture General Manager;
 - Product Operations;
@@ -294,7 +295,7 @@ This plane crosses every other plane without becoming a universal administrator.
 
 The first production-capable version SHOULD be a hardened modular monolith with a relational system of record, transactional outbox, isolated worker runtime, policy-enforcing tool gateway, object evidence store, and durable workflow engine.
 
-Premature microservices would increase authentication paths, network failure modes, deployment burden, cost, and reconciliation risk before UAT has proven one Venture Pod. Services SHOULD split only when one of these conditions is measured:
+Premature microservices would increase authentication paths, network failure modes, deployment burden, cost, and reconciliation risk before UAT has proven one Venture Cell. Services SHOULD split only when one of these conditions is measured:
 
 - a distinct security or regulatory boundary;
 - independent scaling pressure;
@@ -391,7 +392,9 @@ Evidence grades are:
 
 An evidence grade does not establish relevance outside its scope. Every record MUST include source, timestamp, owner, venture, classification, scope, verification status, integrity reference, contradictions, limitations, review date, and expiry when applicable.
 
-The normative schema is `spec/uat/v1/schemas/evidence-record.schema.json`.
+The evidence record itself is the Kernel's EvidencePacket (`contracts/kernel/evidence.schema.json`). WMI adds one overlay, `spec/uat/v1/schemas/gate-evidence-ref.schema.json`, which states the venture, the lifecycle state, the grade, and the review date for which a Kernel record is being relied on.
+
+The grade says what the evidence is. Who accepted the work, and how independently, is recorded separately; a gate from 2 upward needs both.
 
 ## 10. Venture lifecycle and gates
 
@@ -431,6 +434,10 @@ Every forward transition MUST execute this sequence:
 9. publish the transition event through the transactional outbox;
 10. recalculate the active bottleneck, metric, budget, and authority ceiling.
 
+`src/services/uat_lifecycle.py` enforces the allowed transitions, the grade floors, posture, review dates, and verifier independence. It refuses `controlled_pilot` and every later gate, because the founder's approval must arrive as a verified Kernel decision and that check is not wired.
+
+The floor to enter a state is E1 for `opportunity`, E2 for `problem_validated`, E3 for `buyer_validated` and `solution_validated`, E4 from `economics_validated` through `paid_launch`, and E5 from `repeatable` onward. A model's cited sources are E1, so an agent-only cycle can form an opportunity and nothing more.
+
 No gate may be skipped. Prior evidence MAY be reused only when scope, freshness, consent, and applicability are reverified.
 
 ### 10.2 Holds, pause, quarantine, and retirement
@@ -454,7 +461,7 @@ Examples:
 | Buyer validation | qualified buyers taking a costly or binding action | contacts scraped |
 | Solution validation | verified minimum value events | features completed |
 | Economics validation | paid evidence and contribution margin range | forecast revenue |
-| Repeatability | comparable outcomes delivered by another operator or pod | founder effort |
+| Repeatability | comparable outcomes delivered by another operator or cell | founder effort |
 | Scale | incremental contribution and service performance under higher load | total users without economics |
 
 ## 11. Agent system
@@ -464,14 +471,14 @@ Examples:
 | Class | Scope | Persistence | Authority ceiling |
 | --- | --- | --- | --- |
 | Parent agent | Portfolio-wide domain intelligence or control | Permanent, versioned | Analysis, challenge, recommendation, specialized holds as declared |
-| Venture agent | One Venture Pod | Venture lifecycle | Bounded by charter, venture, environment, budget, and action class |
+| Venture agent | One Venture Cell | Venture lifecycle | Bounded by charter, venture, environment, budget, and action class |
 | Worker agent | One narrow task | Temporary lease | Minimum task capabilities; no inherited sovereignty |
 
 ### 11.2 Agent contract
 
-No agent may become active without a valid contract conforming to `spec/uat/v1/schemas/agent-contract.schema.json`.
+An agent's duties are its charter in `spec/uat/v1/agent-charters.json`, which WMI owns. Its authority is a Kernel capability grant (`contracts/kernel/capability-grant.schema.json`), which WMI cannot issue. No agent may take a consequential action without both.
 
-The contract MUST define:
+Together they MUST define:
 
 - identity, class, version, owner, parent, and venture;
 - mission and exact outputs;
@@ -521,7 +528,7 @@ Agents are measured on:
 
 Agreement, confidence, verbosity, and output count are not performance metrics.
 
-## 12. Venture Pod Factory
+## 12. Venture Cell Factory
 
 The factory executes this controlled sequence:
 
@@ -540,7 +547,7 @@ The factory executes this controlled sequence:
 13. grant bounded production authority only after gate evidence;
 14. monitor, correct, suspend, expand, or retire.
 
-Each pod MUST have:
+Each cell MUST have:
 
 - charter;
 - sponsor;
@@ -558,7 +565,9 @@ Each pod MUST have:
 
 ## 13. Action authorization and execution
 
-The normative approval matrix is `spec/uat/v1/approval-matrix.json`. The action request schema is `spec/uat/v1/schemas/action-request.schema.json`.
+The normative approval matrix is `spec/uat/v1/approval-matrix.json`. WMI submits Kernel Proposals and defines no action-request schema of its own. Idempotency key, expected postconditions, and rollback are not yet in the Kernel's Proposal; they are proposed upstream, not patched here.
+
+The R-classes below are descriptive. The Kernel consequence class decides, and `src/services/uat_policy.py` maps every WMI action to one.
 
 ### 13.1 Risk classes
 
@@ -591,20 +600,9 @@ The tool gateway then executes once, retrieves authoritative external state, ver
 
 ### 13.3 Financial execution
 
-No model or agent receives a master payment credential. The Financial Execution Service requires:
+Financial execution is Kernel-owned (its budget office and action gateway). WMI holds no payment credential, moves no money, and has no financial execution service. A WMI venture that needs to spend or collect submits a Kernel Proposal carrying the approved purpose, the venture and mission ids, the counterparty, the amount, and the evidence for it.
 
-- approved purpose;
-- action and venture IDs;
-- verified vendor or counterparty;
-- budget reservation;
-- action-risk classification;
-- fraud and conflict checks;
-- required dual authorization;
-- idempotency key;
-- verified transaction result;
-- immutable ledger reference.
-
-Daily, monthly, vendor, category, agent, venture, and portfolio caps MUST be enforced atomically. Spending freeze MUST operate independently of the agent runtime.
+Caps and spending freezes MUST operate independently of the WMI runtime. WMI's own cash cap and cycle budget are additional limits, never permission.
 
 ### 13.4 External-state verification
 
@@ -644,7 +642,7 @@ The current DALEOBANKS endpoints remain compatibility aliases until both reposit
 | `POST /api/v1/experiments/{id}/measurements` | Record measured outcomes | measurement capability |
 | `POST /api/v1/ventures/{id}/transition-requests` | Request a lifecycle transition | Portfolio Governor recommendation capability |
 | `GET /api/v1/ventures/{id}/transition-evidence` | Reconstruct gate proof and contradictions | scoped audit read |
-| `POST /api/v1/venture-pods` | Request pod creation after gate clearance | System Governor and Investment Committee |
+| `POST /api/v1/venture-cells` | Request cell creation after gate clearance | The founder and Investment Committee |
 | `POST /api/v1/agent-contracts` | Propose an agent contract | factory capability |
 | `POST /api/v1/agent-contracts/{id}/activate` | Activate a signed contract | policy plus designated approval |
 | `POST /api/v1/actions` | Request a consequential action | active contract and capability |
@@ -684,29 +682,19 @@ Policy denials MUST return a stable denial code and a safe explanation. They MUS
 
 ### 15.1 Event envelope
 
-Every material state change produces an event with:
+The event envelope is the Kernel's (`contracts/kernel/event.schema.json`). WMI defines no envelope of its own and publishes its event names under the `wmi` namespace in the form the Kernel's `type` pattern allows, for example `wmi.venture_transitioned`.
 
-- `event_id`;
-- `event_type` and schema version;
-- `occurred_at` and `recorded_at`;
-- authenticated actor and contract;
-- venture and portfolio scope;
-- correlation and causation IDs;
-- aggregate ID and version;
-- data classification;
-- payload reference or bounded payload;
-- policy and approval references when applicable;
-- integrity metadata.
-
-Events MUST be committed through a transactional outbox with the authoritative state change. Consumers MUST be idempotent. Ordering guarantees MUST be defined per aggregate, not assumed globally.
+WMI's ledger is a local stand-in until the Kernel's outcome and provenance ledger is available to it. It is hash-chained, and it can be read back as Kernel DecisionRecords and OutcomeRecords (`uat_store kernel_records`). Consumers MUST be idempotent. Ordering is defined per ledger, not assumed globally.
 
 ### 15.2 Required event families
+
+The names below are the vocabulary. On the wire `venture.transitioned` is `wmi.venture_transitioned`.
 
 - `opportunity.submitted`, `opportunity.classified`, `opportunity.killed`;
 - `claim.registered`, `evidence.verified`, `evidence.disputed`, `assumption.invalidated`;
 - `experiment.authorized`, `experiment.started`, `measurement.recorded`, `experiment.closed`;
 - `venture.transition_requested`, `venture.held`, `venture.transitioned`, `venture.paused`, `venture.retired`;
-- `pod.requested`, `pod.provisioned`, `pod.activated`, `pod.quarantined`;
+- `cell.requested`, `cell.provisioned`, `cell.activated`, `cell.quarantined`;
 - `agent.contract_proposed`, `agent.activated`, `agent.paused`, `agent.revoked`, `worker.expired`;
 - `action.requested`, `action.denied`, `action.approved`, `action.executed`, `action.verified`, `action.compensated`;
 - `budget.reserved`, `budget.threshold_crossed`, `spend.executed`, `spend.frozen`;
@@ -741,7 +729,7 @@ The following boundaries MUST be explicit:
 
 - human to control plane;
 - parent agent to portfolio data;
-- Venture Pod to control plane;
+- Venture Cell to control plane;
 - one venture to another;
 - model context to tool gateway;
 - untrusted content to evidence intake;
@@ -784,7 +772,7 @@ High-risk actions MUST be reconstructed from trusted state after untrusted conte
 
 ### 16.5 Venture isolation
 
-Each Venture Pod MUST use venture-scoped authorization, namespaces, secrets, retrieval filters, storage paths, encryption context, queues, caches, events, budgets, and audit views.
+Each Venture Cell MUST use venture-scoped authorization, namespaces, secrets, retrieval filters, storage paths, encryption context, queues, caches, events, budgets, and audit views.
 
 Cross-venture learning requires a deliberate abstraction record approved by the Data, Evidence and Knowledge Steward. It transfers a general lesson, not the other venture's customer list, contract, strategy, prompt context, or private data.
 
@@ -794,6 +782,8 @@ Audit events MUST be append-only to application actors, integrity-checked, time-
 
 ### 16.7 Kill switches
 
+Kill-switch scopes are Kernel-owned: its constitutional controller pauses components, and no WMI component may delay or condition that. WMI adds one local stop, `UAT_SWARM_PAUSED`, which refuses new cycles and ledger writes.
+
 Out-of-band controls MUST exist for:
 
 - one agent;
@@ -801,8 +791,8 @@ Out-of-band controls MUST exist for:
 - one tool or model;
 - spending;
 - external publication;
-- one Venture Pod;
-- all Venture Pods;
+- one Venture Cell;
+- all Venture Cells;
 - portfolio observation-only mode.
 
 Exercises MUST prove credential revocation, job cancellation, network isolation, transaction freeze, evidence preservation, and recovery without model cooperation.
@@ -855,7 +845,7 @@ Every production workflow MUST define:
 - alert and escalation;
 - retirement procedure.
 
-Numerical objectives MUST come from business impact and customer obligations. This draft does not invent universal uptime, RTO, or RPO numbers before the first Venture Pod's criticality is known.
+Numerical objectives MUST come from business impact and customer obligations. This draft does not invent universal uptime, RTO, or RPO numbers before the first Venture Cell's criticality is known.
 
 ### 18.2 Non-negotiable control objectives
 
@@ -974,6 +964,8 @@ A venture that depends on preserving preventable harm fails the quality gate eve
 
 ## 21. Portfolio and capital allocation
 
+Allocation is Kernel-owned (Portfolio Governor, `may_never` authorize spending). WMI supplies one Kernel VentureAssessment per venture and an evidence-ranked order. This section is the information WMI MUST include when it asks for a tranche; it gives WMI no authority to release one.
+
 ### 21.1 Hard gates before scoring
 
 A venture is ineligible for new capital when it:
@@ -1086,7 +1078,7 @@ Every confirmed failure MUST produce a regression test, control change, or expli
 
 ### 24.1 GPS lock
 
-- **Destination:** UAT can take one real opportunity from source-bound signal through paid, repeatable Venture Pod operation, then use verified reusable assets to make a second venture reach proof faster or cheaper, while all consequential actions remain attributable, bounded, reversible where possible, and human-controlled where reserved.
+- **Destination:** UAT can take one real opportunity from source-bound signal through paid, repeatable Venture Cell operation, then use verified reusable assets to make a second venture reach proof faster or cheaper, while all consequential actions remain attributable, bounded, reversible where possible, and human-controlled where reserved.
 - **Current position:** 29 simulation tests pass; the repository contains useful orchestration and bridge scaffolding but lacks the authoritative Evidence Plane and external control plane. Unsupported probability claims and an unsafe root JWT test stub remain.
 - **Active node:** AG0, epistemic credibility.
 - **Active gate:** current interfaces and models blur simulation scores, probabilities, evidence, and capability claims.
@@ -1113,7 +1105,7 @@ The score below is comparative architectural fit, not a probability of commercia
 
 The winning path is:
 
-`credibility -> evidence ledger + control plane -> one Venture Pod -> controlled recursion -> portfolio allocation -> independent assurance`
+`credibility -> evidence ledger + control plane -> one Venture Cell -> controlled recursion -> portfolio allocation -> independent assurance`
 
 ### 24.3 Strongest counterargument
 
@@ -1125,13 +1117,13 @@ That failure is plausible. The answer is not to remove controls. It is to make c
 
 | Assumption | Confidence | Why it matters | Cheapest decisive test | Consequence if false |
 | --- | --- | --- | --- | --- |
-| One reachable venture has a buyer willing to provide binding or paid evidence | Medium | AG4 cannot clear without real external behavior | Secure one paid diagnostic, deposit, or bounded pilot with a verified buyer | Return to buyer discovery; do not build a pod |
-| A modular monolith can enforce the first pod's boundaries | Medium | Avoids premature distributed-system cost | Threat model and isolation test the first vertical slice | Split the security-critical boundary before pilot |
+| One reachable venture has a buyer willing to provide binding or paid evidence | Medium | AG4 cannot clear without real external behavior | Secure one paid diagnostic, deposit, or bounded pilot with a verified buyer | Return to buyer discovery; do not build a cell |
+| A modular monolith can enforce the first cell's boundaries | Medium | Avoids premature distributed-system cost | Threat model and isolation test the first vertical slice | Split the security-critical boundary before pilot |
 | Human authorities can respond inside business deadlines without rubber stamping | Low until measured | Approval delay can destroy speed or create bypass pressure | Run shadow approval queues and measure latency, overrides, and comprehension | Narrow R3/R4 scope, add qualified delegates, or pause external autonomy |
 | The DALEOBANKS bridge can remain compatible during schema migration | Medium | Breaking intake would erase a working integration asset | Contract tests against both repositories' fixtures and version negotiation | Maintain a compatibility adapter or coordinate a joint release |
 | Venture-private data can be abstracted into reusable lessons without leakage | Medium | Portfolio compounding depends on safe transfer | Red-team a sample lesson through tenant, privacy, and inference tests | Restrict learning to aggregated or human-approved artifacts |
 | Existing heuristic code can be quarantined without breaking useful tests | High | AG0 requires ending false authority while preserving learning assets | Relabel simulation outputs and run the full suite | Fork a legacy simulation package and remove it from production imports |
-| The first pod's legal and data scope can be bounded to one tractable jurisdiction and use case | Unknown | Broad scope could stall AG4 or create unacceptable risk | Counsel-ready issue packet and data-flow review before pod activation | Select a lower-risk first venture or reduce the pilot scope |
+| The first cell's legal and data scope can be bounded to one tractable jurisdiction and use case | Unknown | Broad scope could stall AG4 or create unacceptable risk | Counsel-ready issue packet and data-flow review before cell activation | Select a lower-risk first venture or reduce the pilot scope |
 
 High-impact unknowns remain discovery gates. They are not permission to assume the favorable answer.
 
@@ -1145,9 +1137,9 @@ The machine-readable acceptance gates are `spec/uat/v1/production-acceptance-gat
 | AG1 Durable control plane | Models cannot grant themselves authority | Adversarial policy, identity, budget, approval, and kill tests pass |
 | AG2 Evidence and decision ledger | Decisions reconstruct from signal to outcome | Provenance, contradiction, state, and audit survive restart and replay |
 | AG3 Hardened agent runtime | Untrusted inputs and tools remain contained | Prompt, memory, egress, spawn, tool, model, and supply-chain tests pass |
-| AG4 First Venture Pod | One real recurring workflow operates under bounded supervision | Paid value, isolation, reconciliation, incident, and recovery evidence |
+| AG4 First Venture Cell | One real recurring workflow operates under bounded supervision | Paid value, isolation, reconciliation, incident, and recovery evidence |
 | AG5 Controlled recursion | First venture assets improve the second | Measured reduction in time or cost to proof without leakage |
-| AG6 Portfolio allocation | Resources follow evidence, not attachment | Repeated policy decisions beat defined comparators without violating guardrails |
+| AG6 Portfolio allocation (Kernel-owned) | WMI's assessments let resources follow evidence, not attachment | Repeated policy decisions beat defined comparators without violating guardrails |
 | AG7 Enterprise assurance | Independent parties reproduce control evidence | Security, legal, model, vendor, incident, and recovery reviews remain current |
 
 ## 25. Exact implementation sequence
@@ -1167,7 +1159,7 @@ The machine-readable acceptance gates are `spec/uat/v1/production-acceptance-gat
 Implement, in a modular monolith first:
 
 1. database migrations for claims, evidence, ventures, transitions, decisions, agents, capabilities, actions, policies, approvals, budgets, audit, and outbox;
-2. strict schemas from this specification;
+2. the Kernel contracts, plus this specification's gate-evidence overlay;
 3. identity and capability middleware;
 4. deny-by-default policy evaluation;
 5. action-risk classification and approval workflow;
@@ -1188,13 +1180,13 @@ Implement, in a modular monolith first:
 7. add versioned prompt, tool, policy, and model evaluations;
 8. exercise agent, tool, spend, and venture kill switches.
 
-### 25.4 AG4: prove one Venture Pod
+### 25.4 AG4: prove one Venture Cell
 
-Select one venture with real buyer access and the shortest path to paid proof. The pod runs shadow-first, then canary, then bounded production. No second production pod begins until isolation, value, economics, incident response, and recovery are verified.
+Select one venture with real buyer access and the shortest path to paid proof. The cell runs shadow-first, then canary, then bounded production. No second production cell begins until isolation, value, economics, incident response, and recovery are verified.
 
 ### 25.5 AG5 through AG7
 
-Use only approved abstractions and reusable assets from the first pod to accelerate the second. Then activate comparative portfolio allocation. Independent assurance comes after the system has real production behavior to examine.
+Use only approved abstractions and reusable assets from the first cell to accelerate the second. Then activate comparative portfolio allocation. Independent assurance comes after the system has real production behavior to examine.
 
 ## 26. Immediate execution card
 
@@ -1270,8 +1262,8 @@ UAT SHOULD maintain versioned mappings so a framework update does not silently c
 
 The following decisions remain deliberately open because premature vendor selection would create false precision:
 
-1. Which real venture will serve as the first controlled pod?
-2. What regulated data and jurisdictions are in scope for that pod?
+1. Which real venture will serve as the first controlled cell?
+2. What regulated data and jurisdictions are in scope for that cell?
 3. Which actions, if any, qualify for R2 during the first pilot?
 4. What business-impact-derived RTO and RPO apply?
 5. Which workflow engine, policy engine, identity provider, object store, and secret service best fit deployment constraints?

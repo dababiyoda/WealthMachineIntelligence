@@ -3,7 +3,7 @@
 The UAT swarm is the founder's thirteen-role team run as real agents inside WealthMachine:
 - **Scouting:** Prometheus.
 - **Diligence:** Logos.
-- **Red team:** Veritas, Aegis and Strategos.
+- **Red team:** Veritas (market and legal) and Strategos (operations).
 - **Offer design:** Daedalus.
 - **Downside limits:** Aurelius.
 - **Legal:** Aegis.
@@ -19,6 +19,20 @@ Every step lands in one durable ledger.
 | Model clients (local by default; any provider by lineage) | `src/swarm/model.py` |
 | Durable ledger (append-only, locked, replayed) | `src/services/uat_store.py` |
 | Mission rules / swarm standing / gates | `uat_missions.py`, `uat_swarm.py`, `uat_governor.py` |
+| Venture lifecycle, evidence floors | `src/services/uat_lifecycle.py` |
+| Limits and action classes (one source) | `src/services/uat_policy.py` |
+| What is enforced, and by which test | `spec/uat/v1/implementation-map.json` |
+
+## Release a hold
+
+A venture held for counsel stays held however often it is rerun. Once counsel has cleared it, record who and why:
+
+```bash
+python -m src.services.uat_store --db $UAT_LEDGER_PATH set_posture \
+  '{"venture_id": "<id>", "posture": "active", "by": "external:<counsel>", "reason": "<what was cleared>"}'
+```
+
+The name is what you type; the ledger does not verify it.
 
 ## Run a cycle
 
@@ -34,6 +48,7 @@ export LLM_BASE_URL=http://127.0.0.1:11434/v1 LLM_MODEL=qwen3.5:4b
 export UAT_LEDGER_PATH=/data/uat/ledger.jsonl   # private, persistent volume
 python -m src.swarm run --focus "capital-light digital businesses ..." --max-opps 4
 python -m src.swarm status
+python -m src.services.uat_store --db $UAT_LEDGER_PATH kernel_records   # decisions and outcomes, in Kernel form
 ```
 
 The local model has no web access. On research stages, any URL it cites that does not appear in its input is removed.

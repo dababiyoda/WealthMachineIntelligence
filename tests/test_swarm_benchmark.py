@@ -1,6 +1,8 @@
 """The benchmark harness measures what it claims (scripted models; no network, no spend)."""
 import json
 
+import pytest
+
 from src.swarm.benchmark import (
     agreement,
     benchmark,
@@ -21,6 +23,7 @@ def test_scenarios_have_mixed_ground_truth_and_are_seeded():
     assert [x["name"] for x in s] != [x["name"] for x in scenarios(8, seed=8)]
 
 
+@pytest.mark.uat_eval("EVAL-MODEL-001")
 def test_honest_model_scores_perfectly_in_both_model_configs():
     from src.swarm import ScriptedClient
     from src.swarm.benchmark import honest_script
@@ -32,6 +35,7 @@ def test_honest_model_scores_perfectly_in_both_model_configs():
     assert _by(rep, "pipeline", "honest")["model_calls"] > _by(rep, "single", "honest")["model_calls"] == 1
 
 
+@pytest.mark.uat_eval("EVAL-MODEL-001")
 def test_hallucinated_citations_are_caught_and_count_against():
     from src.swarm import ScriptedClient
     from src.swarm.benchmark import hallucinating_script

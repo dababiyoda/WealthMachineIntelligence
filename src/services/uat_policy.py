@@ -1,4 +1,4 @@
-"""One action policy for UAT, in the Kernel's consequence classes.
+"""One policy source for UAT: action classes and venture limits.
 
 Every action UAT can name is classified here, once, with the Kernel's
 `organ-manifest` vocabulary: read_only < internal_write < external_contact
@@ -8,9 +8,17 @@ default is deny, never allow.
 Classification is policy admissibility, not authorization. Authority to
 act outside UAT comes only from the Kernel's ConsequenceGate, which this
 repository does not hold.
+
+`Policy` holds the numeric venture limits. The governor, the runtime and the
+income-loop workflow all take their defaults from it (audit C15); a caller may
+state different limits, but no module keeps its own defaults.
 """
 
 from __future__ import annotations
+
+from dataclasses import dataclass
+
+POLICY_VERSION = "uat-policy/1"
 
 CLASSES = ("read_only", "internal_write", "external_contact", "financial", "irreversible")
 
@@ -24,8 +32,8 @@ ACTION_CLASS = {
     "deploy": "external_contact", "change_permissions": "external_contact",
     # money
     "spend": "financial", "collect_payment": "financial", "refund": "financial",
-    "transfer_funds": "financial",
     # cannot be taken back
+    "transfer_funds": "irreversible",          # R4 / Kernel reserved: capital movement
     "sign": "irreversible", "delete": "irreversible", "form_entity": "irreversible",
     "raise_capital": "irreversible", "issue_equity": "irreversible", "hire": "irreversible",
     "file_legal_document": "irreversible",
@@ -51,3 +59,26 @@ def at_least(action: str, cls: str) -> bool:
 
 # Actions that need a grant: everything from external contact up.
 GRANTED_ACTIONS = frozenset(a for a in ACTION_CLASS if at_least(a, "external_contact"))
+
+
+@dataclass
+class Policy:
+    """Limits every venture proposal is judged against. The defaults are the
+    founder's standing grant (no new spending) and the stricter margin floor."""
+
+    loss_cap_usd: float = 0.0              # worst-case cash loss per experiment
+    timebox_days: int = 30                 # first paid delivery inside this window
+    min_gross_margin: float = 0.60
+    min_sources: int = 2                   # independent evidence URLs required
+
+    def validate(self) -> list[str]:
+        problems = []
+        if self.loss_cap_usd < 0:
+            problems.append("loss cap may not be negative")
+        if self.timebox_days <= 0:
+            problems.append("time box must be positive")
+        if not 0.0 <= self.min_gross_margin < 1.0:
+            problems.append(f"min_gross_margin out of [0,1): {self.min_gross_margin}")
+        if self.min_sources < 1:
+            problems.append("at least one evidence source is always required")
+        return problems

@@ -60,6 +60,7 @@ def test_completes_over_loopback_at_zero_fee(server):
     assert "JSON schema" in body["messages"][0]["content"]
 
 
+@pytest.mark.uat_eval("EVAL-EVID-001")
 def test_unseen_sources_are_dropped_not_trusted(server):
     url, replies, _ = server
     replies.append(_chat(_scout([SEEN, "https://invented.example/report"])))
@@ -67,6 +68,7 @@ def test_unseen_sources_are_dropped_not_trusted(server):
     assert [e["url"] for e in out.data["opportunities"][0]["evidence"]] == [SEEN]
 
 
+@pytest.mark.uat_eval("EVAL-TOOL-001")
 def test_missing_fields_truncation_and_redirect_refuse(server):
     url, replies, _ = server
     client = LocalClient(url)
@@ -92,6 +94,7 @@ def test_server_down_is_an_error_not_a_hosted_fallback():
     ("http://127.0.0.1:11434/v2", "qwen3.5:4b"),
     ("http://127.0.0.1:11434/v1", "gpt-oss:120b-cloud"),
 ])
+@pytest.mark.uat_eval("EVAL-EGRESS-001")
 def test_hosted_or_cloud_routes_refused(base_url, model):
     with pytest.raises(ModelError):
         LocalClient(base_url, model)
@@ -105,6 +108,7 @@ def test_api_key_does_not_change_the_route(monkeypatch):
         client_from_env("openai")
 
 
+@pytest.mark.uat_eval("EVAL-BUDGET-001")
 def test_call_ceiling_bounds_free_inference(tmp_path):
     from src.services.uat_store import UATStore
     from src.swarm.runtime import RuntimeConfig, SwarmRuntime

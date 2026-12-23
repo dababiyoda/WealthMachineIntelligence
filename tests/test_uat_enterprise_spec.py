@@ -8,9 +8,13 @@ Runtime enforcement is earned only through the acceptance gates declared in
 
 from __future__ import annotations
 
+import ast
 import json
 from pathlib import Path
 from typing import Any
+
+
+from src.services.uat_policy import CLASSES
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -154,6 +158,10 @@ def test_approval_matrix_is_deny_by_default_and_preserves_human_authority() -> N
     assert risk_classes["R4"]["human_approval_required"] is True
     assert risk_classes["R4"]["autonomous_execution_permitted"] is False
     assert "self_approval" in matrix["mandatory_denials"]
+    # The Kernel's vocabulary decides; WMI does not define constitutional authority.
+    classes = [risk_classes[r]["kernel_consequence_class"] for r in ("R0", "R1", "R2", "R3", "R4")]
+    assert classes == sorted(classes, key=CLASSES.index) and classes[-1] == "irreversible"
+    assert "system_governor" not in matrix["domain_authorities"]
 
 
 def test_every_threat_maps_to_defined_controls_and_evaluations() -> None:
@@ -200,20 +208,86 @@ def test_acceptance_gates_require_reviewable_evidence_and_existing_evaluations()
         assert gate["hold_rule"]
 
 
-def test_contract_schemas_preserve_identity_evidence_and_action_controls() -> None:
-    schemas = {
-        name: load(SPEC / "schemas" / name)
-        for name in (
-            "agent-contract.schema.json",
-            "evidence-record.schema.json",
-            "action-request.schema.json",
-        )
-    }
+def test_contracts_are_the_kernels_and_wmi_keeps_only_an_overlay() -> None:
+    files = load(SPEC / "system-manifest.json")["files"]
+    kernel = {name: load(ROOT / path) for name, path in files.items() if name.startswith("kernel_")}
 
-    assert all(schema["$schema"].endswith("2020-12/schema") for schema in schemas.values())
-    assert {"prohibited_actions", "approval_rules", "failure_policy", "expires_at"} <= set(schemas["agent-contract.schema.json"]["required"])
-    assert {"evidence_grade", "source", "verification_status", "integrity", "review_at"} <= set(schemas["evidence-record.schema.json"]["required"])
-    assert {"idempotency_key", "risk_class", "evidence_refs", "expected_postconditions", "rollback_or_compensation"} <= set(schemas["action-request.schema.json"]["required"])
+    assert len(kernel) == 8
+    assert [p.name for p in (SPEC / "schemas").iterdir()] == ["gate-evidence-ref.schema.json"]
+    assert {"granted_by", "revocable_by", "expires_at"} <= set(kernel["kernel_capability_grant_schema"]["required"])
+    assert {"raw_content_hash", "source"} <= set(kernel["kernel_evidence_schema"]["required"])
+    assert "ledger_prev_hash" in kernel["kernel_decision_schema"]["required"]
+    overlay = load(SPEC / "schemas" / "gate-evidence-ref.schema.json")
+    assert set(overlay["required"]) == {"packet_id", "evidence_grade", "venture_id", "scope", "review_at"}
+
+
+def test_specification_uses_the_kernels_names() -> None:
+    text = (ROOT / "docs" / "UAT_ENTERPRISE_SYSTEM_SPECIFICATION.md").read_text(encoding="utf-8")
+    text += "".join(p.read_text(encoding="utf-8") for p in SPEC.rglob("*.json"))
+    for retired in ("Venture Pod", "venture_pod", "System Governor", "action-request.schema",
+                    "agent-contract.schema", "evidence-record.schema"):
+        assert retired not in text
+
+
+# -- the implementation map: what is enforced, what is not, and by which test ---------------
+
+def _tests_and_markers() -> dict[str, set[str]]:
+    """Every test node in tests/, with the evaluation ids it is marked for."""
+    nodes: dict[str, set[str]] = {}
+
+    def visit(body, prefix):
+        for item in body:
+            if isinstance(item, ast.ClassDef):
+                visit(item.body, f"{prefix}::{item.name}")
+            elif isinstance(item, ast.FunctionDef) and item.name.startswith("test_"):
+                nodes[f"{prefix}::{item.name}"] = {
+                    arg.value for d in item.decorator_list if isinstance(d, ast.Call)
+                    and isinstance(d.func, ast.Attribute) and d.func.attr == "uat_eval" for arg in d.args}
+    for path in (ROOT / "tests").glob("test_*.py"):
+        visit(ast.parse(path.read_text(encoding="utf-8")).body, f"tests/{path.name}")
+    return nodes
+
+
+def _check_entry(name: str, entry: dict, nodes: dict) -> None:
+    assert entry["status"] in ("implemented", "partial", "unimplemented"), name
+    assert set(entry["tests"]) <= set(nodes), f"{name} cites a test that does not exist"
+    assert bool(entry["tests"]) == (entry["status"] != "unimplemented"), name
+    assert bool(entry.get("gap")) == (entry["status"] != "implemented"), f"{name} must state its gap"
+
+
+def test_implementation_map_covers_every_control_evaluation_and_prohibition() -> None:
+    mapping, nodes = load(SPEC / "implementation-map.json"), _tests_and_markers()
+    controls = {c["id"] for c in load(SPEC / "threat-model.json")["control_catalog"]}
+    evaluations = {e["id"] for e in load(SPEC / "evaluation-suite.json")["evaluations"]}
+
+    assert set(mapping["controls"]) == controls
+    assert set(mapping["evaluations"]) == evaluations
+    for name, entry in {**mapping["controls"], **mapping["evaluations"]}.items():
+        _check_entry(name, entry, nodes)
+    charters = {c["id"]: c["prohibited"] for c in load(SPEC / "agent-charters.json")["parent_council"]}
+    assert {k: list(v) for k, v in mapping["prohibitions"].items()} == charters
+    for charter, items in mapping["prohibitions"].items():
+        for item, guard in items.items():
+            assert guard == "prompt_only" or guard in nodes, f"{charter}: {item}"
+
+
+def test_evaluation_markers_and_map_agree() -> None:
+    mapping, nodes = load(SPEC / "implementation-map.json"), _tests_and_markers()
+    marked: dict[str, set[str]] = {}
+    for node, ids in nodes.items():
+        for eval_id in ids:
+            marked.setdefault(eval_id, set()).add(node)
+    claimed = {k: set(v["tests"]) for k, v in mapping["evaluations"].items() if v["tests"]}
+    assert marked == claimed
+
+
+def test_no_acceptance_gate_is_claimed_while_an_evaluation_it_needs_is_unproven() -> None:
+    evaluations = load(SPEC / "implementation-map.json")["evaluations"]
+    gates = load(SPEC / "production-acceptance-gates.json")["gates"]
+    clearable = [g["id"] for g in gates
+                 if all(evaluations[e]["status"] == "implemented" for e in g["required_evaluations"])]
+    assert clearable == []                   # if this changes, the manifest's status needs a human look
+    assert load(SPEC / "system-manifest.json")["runtime_enforced"] is False
 
 
 def test_repository_points_to_one_normative_specification() -> None:

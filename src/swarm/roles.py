@@ -4,10 +4,17 @@ Each working stage of the Income Streams Loop is a role from the founder's
 thirteen-bot design, condensed to what changes the agent's behaviour: its
 job, what it must never do, and the exact JSON it must return. Schemas are
 strict (every object closed, every field required) so structured outputs
-can enforce them.
+can enforce them. Every stage also names the charter duty it performs
+(spec/uat/v1/agent-charters.json), whose prohibitions go into its prompt.
 """
 
 from __future__ import annotations
+
+import json
+from functools import lru_cache
+from pathlib import Path
+
+CHARTERS = Path(__file__).resolve().parents[2] / "spec" / "uat" / "v1" / "agent-charters.json"
 
 AUTHORITY = (
     "You are one role on Alfonso Lopez's Universally Adaptive Team (UAT), an agent-only "
@@ -65,48 +72,62 @@ GTM = _obj({"buyer_profile": _STR, "positioning": _STR,
                                                    "form_entity", "research"]},
                 "description": _STR})}})
 
-# stage -> (slot, title, instruction, schema, needs_web)
+# stage -> (slot, title, instruction, schema, needs_web, duty_id)
 STAGES = {
     "scout": ("Prometheus", "Opportunity and Emerging Technology Discovery",
               "Find 3-5 recurring, paid failures an agent-only team could resolve with no upfront "
               "cash. Each needs at least two independent source URLs. 'edge' states why this team "
-              "(agents, speed, proof, cost) wins where others don't.", SCOUT, True),
+              "(agents, speed, proof, cost) wins where others don't.", SCOUT, True,
+              "venture_scout"),
     "diligence": ("Logos", "Market Diligence and Decision Analysis",
                   "Fact-check the scout independently: demand evidence, competitors and their "
-                  "prices, a price anchor. Willing to conclude not_viable.", ANALYST, True),
+                  "prices, a price anchor. Willing to conclude not_viable.", ANALYST, True,
+                  "strategic_market_analyst"),
     "red_market": ("Veritas", "Evidence, Falsification and Acceptance",
                    "Try to REFUTE demand: is it really paid, recurring, and not already solved "
-                   "cheaply? refuted=true only with a sourced reason.", RED, True),
-    "red_legal": ("Aegis", "Permissions, Risk and Resilience",
+                   "cheaply? refuted=true only with a sourced reason.", RED, True,
+                  "adversarial_assurance_red_team"),
+    "red_legal": ("Veritas", "Evidence, Falsification and Acceptance",
                   "Try to REFUTE lawfulness: licensing, consumer protection, privacy, platform "
-                  "terms, AI-disclosure duties. refuted=true only with a sourced reason.", RED, True),
+                  "terms, AI-disclosure duties. refuted=true only with a sourced reason.", RED, True,
+                  "adversarial_assurance_red_team"),
     "red_ops": ("Strategos", "Mission Operations and Production Coordination",
                 "Try to REFUTE execution: can agents actually deliver this to acceptance without "
                 "hidden human labour? Who verifies quality? refuted=true only with a concrete reason.",
-                RED, False),
+                RED, False, "adversarial_assurance_red_team"),
     "offer": ("Daedalus", "Business Architecture and Mechanism Invention",
               "Design the smallest refundable, priced offer a buyer can pay for within the time "
               "box, delivered by agents with existing tools. Answer the live red-team objections.",
-              OFFER, False),
+              OFFER, False,
+              "business_model_technology_architect"),
     "finance": ("Aurelius", "Economic Truth and Capital Continuity",
                 "Bound the downside under the cash cap. Worst-case cash loss, paid commitments "
-                "expected from 10 buyer conversations (Fermi, anchored), kill rules.", FINANCE, False),
+                "expected from 10 buyer conversations (Fermi, anchored), kill rules.", FINANCE, False,
+                "financial_strategist_capital_allocator"),
     "legal": ("Aegis", "Permissions, Risk and Resilience",
               "List what must be true for the first sale to be lawful. blocking=true only when the "
               "first sale cannot lawfully happen until resolved. Use source_url '' if none. "
               "scope='institution' for company-level setup owed once across all ventures "
               "(business licence/DBA, CAN-SPAM sender identity, payment account); "
               "'venture' for anything specific to this offer.",
-              LEGAL, True),
+              LEGAL, True,
+              "regulatory_legal_risk_analyst"),
     "gtm": ("Concord", "Customer Access, Sales and Partnerships",
             "Write DRAFT outreach for 10 buyer conversations and a script that ends in a paid "
             "commitment. List every real-world step as an action for Alfonso to approve.",
-            GTM, False),
+            GTM, False,
+            "network_coalition_strategist"),
 }
 
 RED_STAGES = {"red_market": "market", "red_legal": "legal", "red_ops": "operations"}
 
 
+@lru_cache
+def charters() -> dict:
+    return {c["id"]: c for c in json.loads(CHARTERS.read_text(encoding="utf-8"))["parent_council"]}
+
+
 def system_prompt(stage: str) -> str:
-    slot, title, instruction, _, _ = STAGES[stage]
-    return f"{AUTHORITY}\n\nROLE: {slot} — {title}.\nTASK: {instruction}"
+    slot, title, instruction, _, _, duty = STAGES[stage]
+    never = "; ".join(charters()[duty]["prohibited"])
+    return f"{AUTHORITY}\n\nROLE: {slot} — {title}.\nNEVER: {never}.\nTASK: {instruction}"

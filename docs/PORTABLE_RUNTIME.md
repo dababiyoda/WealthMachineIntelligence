@@ -79,29 +79,13 @@ On import, the archive is checked first, then everything is staged in a temp dir
 
 - **What the runtime reads.** `SwarmRuntime` reads `client.lineage` once, at construction. It uses it to key its client table and name agents. Red-team stages are routed to a different lineage than the producer, and only cross-lineage review earns independent-grade credit.
 - **`FailoverClient.lineage`.** This is a property. It returns the lineage of the client that served the last call, or, before any call, the first client with a closed breaker. `lineages` lists the whole chain, and `last_served` / `last_served_lineage` name the client that answered.
-- **Mixed-lineage chains.** These are refused unless `allow_mixed_lineage=True`. Without the runtime hook below, the ledger would credit one lineage's work to another and could overstate independence.
+- **Mixed-lineage chains.** These are refused unless `allow_mixed_lineage=True`. The runtime then credits each stage to the lineage that answered. The default refusal stays, because a mixed chain leaves fewer independent reviewers.
 - **Overlap between clients.** `assert_independent(clients)` refuses two runtime clients whose chains share a lineage.
 
-## Hooks the runtime would need (not applied; `runtime.py` is being edited elsewhere)
+## What the runtime does about interruption and failover
 
-The supervisor works with `runtime.py` unchanged. Three small hooks would close the remaining gaps.
-
-1. **Resume interrupted missions instead of leaving them BLOCKED.**
-   - Today `run_cycle` skips any mission already in the ledger.
-   - In `run_cycle`, replace `if mission_id in self.store.record.missions: continue` with "skip only when `missions[mission_id].decision` is set". Re-open a BLOCKED mission via `transition → RUNNING` instead of calling `open_mission`.
-   - In `_mission.run()`, load `out_dir/<mission>/<stage>.json` when it exists instead of calling the model again. Stages already completed would then not be repaid.
-   - Without this hook, an interrupted mission is kept honestly as BLOCKED/UNREVIEWED for RailScout, but it is not finished.
-2. **Honest attribution under mixed failover.**
-   - In `_call`, after `completion = …`, add:
-     ```python
-     served = getattr(self.clients[lineage], "last_served_lineage", None)
-     if served and served != lineage:
-         agent_id = f"{slot.lower()}-{served}"  # register on first use
-     ```
-   - Needed only for chains built with `allow_mixed_lineage=True`.
-3. **Evidence integrity for clients that cannot browse.**
-   - The benchmark shows that a model which invents URLs gets ideas past the governor's two-source rule (see `HARDWARE_RECOMMENDATION.md`).
-   - `LocalClient` already strips unseen URLs. A runtime-level `_drop_unseen_sources(completion.data, task)` applied to any client with `web=False` would extend that to every lineage.
-   - For web-enabled paid clients, a URL-fetch verifier is the real fix.
+1. **An interrupted mission is finished, not repaid.** Rerunning a run id reopens any mission that has no decision yet. Stages that were already answered come from `paid-stages.json` in the mission's folder, as long as the question put to the model is unchanged.
+2. **Work is credited to the model that answered.** In a mixed-lineage chain, each stage is recorded under the lineage that actually served it, and a review is not routed to a chain containing the producer's lineage.
+3. **Invented sources.** `LocalClient` drops any URL that was not in its input, and the paid client accepts only URLs from its own search results. Nobody yet opens the page to check that it says what is claimed. That remains a gap (`EVAL-EVID-001`).
 
 `__main__.py` needs no change: the supervisor is its own entry point. Optionally, `run --chain "<spec>"` could call `failover.chain_from_spec`.

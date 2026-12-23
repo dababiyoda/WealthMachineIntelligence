@@ -39,8 +39,8 @@ Lineage semantics (read before mixing lineages):
   * A chain that mixes lineages could make the ledger attribute one
     lineage's work to another, and overstate cross-lineage independence.
     Mixed chains are therefore refused unless `allow_mixed_lineage=True`;
-    with it, the runtime needs the small hook in docs/PORTABLE_RUNTIME.md
-    (record `last_served_lineage`) for honest attribution. Use
+    with it, the runtime credits each stage to the lineage that answered
+    (`last_served_lineage`). Use
     `assert_independent(clients)` before giving SwarmRuntime two clients
     whose chains might overlap.
 """

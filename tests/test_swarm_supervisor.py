@@ -44,6 +44,7 @@ class Crash(Exception):
     pass
 
 
+@pytest.mark.uat_eval("EVAL-IDEMP-001")
 def test_crash_mid_cycle_then_restart_resumes_same_run_without_repaying(tmp_path):
     calls = []
     healthy = script(dead=("Dead Idea",))
@@ -114,6 +115,7 @@ def test_restart_reads_identical_status(tmp_path):
     assert json.loads(out.stdout) == before                           # a new process agrees
 
 
+@pytest.mark.uat_eval("EVAL-KILL-001")
 def test_kill_switch_respected(tmp_path, monkeypatch):
     client = ScriptedClient("local", script())
     monkeypatch.setenv("UAT_SWARM_PAUSED", "1")

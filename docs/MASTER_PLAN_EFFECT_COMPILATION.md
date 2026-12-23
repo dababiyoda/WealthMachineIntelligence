@@ -124,7 +124,7 @@ Source: Alfonso's *UAT Group-Chat Operating System* and *Grok Bot Builder Answer
 |---|---|---|
 | Scout (network / street / tech) | Concord with Prometheus; Prometheus | Opportunity Foundry / Revenue |
 | Diligence | Logos | Opportunity Foundry |
-| Red team: market / legal / people | Veritas / Aegis / Strategos | Foundry / Direction |
+| Red team: market / legal / people | Veritas / Veritas / Strategos (Aegis produces the legal clearance, so it does not also attack it) | Foundry / Direction |
 | Offer design | Daedalus with Vulcan | Foundry / Delivery |
 | Bound downside | Aurelius and Aegis | Foundry / Direction |
 | Go-to-market drafts | Mythos and Concord | Revenue & Partnerships |

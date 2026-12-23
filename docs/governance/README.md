@@ -30,11 +30,11 @@ Both target one intended effect. PR #43 was built before the required search of 
 | `src/services/uat_store.py` (append-only, locked, replayed ledger) | §9.1 store responsibilities | Preserve until #15's authoritative store exists |
 | `src/swarm/` runtime, local model route by default | §8.2 Model Assurance Service | Integrate under the Kernel's open-source-first intent |
 | `src/swarm/railscout.py` (Kernel `opportunity-packet` outbox) | Organ exchange, outside #15 | Integrate; delivery awaits the founder (intent `WMI-UAT-006`) |
-| The thirteen-bot group design (from the founder's files) | Venture Pod roles | Mechanisms extracted; the Grok form is not adopted |
+| The thirteen-bot group design (from the founder's files) | Venture Cell roles | Mechanisms extracted; the Grok form is not adopted |
 
 ## What is still owed
 
-- **Kernel work-board claim.** The procedure asks for a claim on `uniimente-kernel#96` before editing. This session can read the Kernel repository but not its issues, so no claim was posted. A collaboration receipt is in the PR #43 body instead.
+- **Kernel work-board claim.** The procedure asks for a claim on `uniimente-kernel#96` before editing. The coordinating session reported posting it (comment 6853656353). This session cannot read Kernel issues, so it has not confirmed that. An authorized Kernel maintainer still has to reconcile it. A collaboration receipt is also in the PR #43 body.
 - **Live search: owed by no one here.** The Kernel research line (`foundry/research_line.py`, Kernel #136) already provides governed SearXNG search. An earlier draft of this record listed a WMI search adapter as a residual deficit. That was wrong: a second adapter would duplicate the Kernel's line and skip its ConsequenceGate.
 - **Closed 2026-12-15: live runs now keep every idea.** Before this, only `ingest` wrote the RailScout outbox. A live `run` dropped its non-GO ideas and any idea beyond `--max-opps`, which contradicted the founder's instruction to keep ideas and send them to RailScout. `run` now writes the same outbox, with unfinished ideas marked UNREVIEWED. Test coverage of the UAT code went from 90% to 99%, including every refusal guard.
 - **Buyer evidence.** None exists. A completed internal workflow is not buyer demand (founder, 2026-11-12).
