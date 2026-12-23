@@ -6,7 +6,7 @@ import pytest
 from src.swarm import ScriptedClient, model
 from src.swarm import __main__ as cli
 from src.swarm.model import LocalClient, ModelError, client_from_env
-from tests.test_swarm_runtime import SRC, script
+from tests.test_swarm_runtime import REVIEWED, SRC, script
 
 
 def _main(capsys, *argv):
@@ -53,7 +53,7 @@ def test_run_honours_the_kill_switch(tmp_path, capsys, monkeypatch):
 
 def test_ingest_command_writes_brief_with_offer_and_queue(tmp_path, capsys):
     dossier = {"policy": {"loss_cap_usd": 0}, "opportunities": [
-        {"name": "x", "network_edge": False, "evidence": SRC, "red_team": [],
+        {"name": "x", "network_edge": False, "evidence": SRC, "red_team": REVIEWED,
          "offer": {"title": "Kit", "price_usd": 500, "unit_cost_usd": 50, "delivery_days": 7},
          "finance": {"max_loss_usd": 0, "expected_paid_commitments_14d": 1},
          "legal": {"flags": []}, "actions": [{"type": "contact", "description": "email 10 clinics"}]},

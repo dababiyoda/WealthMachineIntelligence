@@ -31,7 +31,7 @@ import os
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
-from src.services.kernel_contracts import packet_id
+from src.services.kernel_contracts import packet_id, schema_validator
 from src.services.uat_governor import govern
 from src.services.uat_missions import TRANSITIONS
 from src.services.uat_policy import Policy
@@ -132,11 +132,14 @@ class SwarmRuntime:
             client = next((c for c in self.clients.values()   # cross-lineage review when possible
                            if avoid_lineage not in _lineages(c)), client)
         completion = client.complete(system_prompt(stage), task, schema, web)
+        self.spent_usd += completion.cost_usd            # an unusable answer was still paid for
+        wrong = next(schema_validator(schema).iter_errors(completion.data), None)
+        if wrong:                                        # no route is trusted to have enforced it
+            where = "/".join(map(str, wrong.path)) or "answer"
+            raise ModelError(f"{stage}: {where} does not match its schema ({wrong.validator})")
         # Credit whoever actually answered: a failover chain may have switched lineage.
         served = getattr(client, "last_served_lineage", None) or client.lineage
-        agent_id = f"{slot.lower()}-{served}"
-        self.spent_usd += completion.cost_usd
-        return agent_id, completion.data, completion.cost_usd
+        return f"{slot.lower()}-{served}", completion.data, completion.cost_usd
 
     # -- the cycle ---------------------------------------------------------------
     def run_cycle(self, run_id: str, focus: str, now: datetime | None = None) -> dict:
@@ -385,18 +388,17 @@ class SwarmRuntime:
         if analyst["verdict"] == "not_viable":
             red.append({"lens": "diligence", "refuted": True, "severity": "critical",
                         "argument": analyst["notes"], "evidence": []})
-        dossier = {"policy": {"loss_cap_usd": self.config.cash_cap_usd,
-                              "timebox_days": self.config.timebox_days,
-                              "min_gross_margin": self.config.min_gross_margin},
-                   "opportunities": [{
+        limits = Policy(loss_cap_usd=self.config.cash_cap_usd, timebox_days=self.config.timebox_days,
+                        min_gross_margin=self.config.min_gross_margin)
+        dossier = {"opportunities": [{
                        "name": mission_id, "thesis": f"{opp['name']}. {opp.get('one_liner', '')}", "network_edge": False,
                        "packet_id": self._packet_id(mission_id, opp),
                        "evidence": opp.get("evidence", []) + analyst.get("demand_evidence", []),
                        "red_team": red, "offer": outputs.get("offer", {}),
                        "finance": outputs.get("finance", {}),
-                       "legal": outputs.get("legal", {"flags": []}),
+                       "legal": outputs.get("legal", {}),
                        "actions": outputs.get("gtm", {}).get("actions", [])}]}
-        verdict = judged or govern(dossier, now)["decisions"][0]      # a verdict given is not reopened
+        verdict = judged or govern(dossier, now, limits)["decisions"][0]   # a verdict given is not reopened
         if not judged:
             self._save(mission_id, "governor", verdict)
             ex("transition", {"mission_id": mission_id, "state": "REVIEW", "by": "Logos"})

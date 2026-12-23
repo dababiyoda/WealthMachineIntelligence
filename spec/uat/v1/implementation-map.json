@@ -28,7 +28,8 @@
       "status": "partial",
       "tests": [
         "tests/test_swarm_local_client.py::test_missing_fields_truncation_and_redirect_refuse",
-        "tests/test_swarm_claude_client.py::test_citations_must_come_from_retrieved_search_results"
+        "tests/test_swarm_claude_client.py::test_citations_must_come_from_retrieved_search_results",
+        "tests/test_swarm_runtime.py::test_an_answer_of_the_wrong_shape_blocks_its_mission_and_no_other"
       ],
       "gap": "Model output is schema-checked and sources are matched to what was retrieved. There is no tool gateway, because no tool with side effects exists."
     },
@@ -49,7 +50,8 @@
       "status": "partial",
       "tests": [
         "tests/test_uat_lifecycle.py::test_borrowed_stale_or_malformed_evidence_is_refused",
-        "tests/test_uat_conformance.py::test_edited_ledger_line_is_detected"
+        "tests/test_uat_conformance.py::test_edited_ledger_line_is_detected",
+        "tests/test_uat_sources.py::test_part_of_a_seen_address_is_not_a_seen_address"
       ],
       "gap": "References are bound to packets and the ledger. The source page itself is not captured or hashed."
     },
@@ -151,7 +153,8 @@
       "status": "partial",
       "tests": [
         "tests/test_uat_swarm.py::TestProofGrading::test_same_lineage_review_earns_nothing",
-        "tests/test_swarm_runtime.py::test_red_team_routes_to_other_lineage"
+        "tests/test_swarm_runtime.py::test_red_team_routes_to_other_lineage",
+        "tests/test_uat_governor.py::test_a_review_that_did_not_happen_is_not_a_clean_one"
       ],
       "gap": "Independent review counts only across model lineages. A single-model install has no independent red team, and no causal verification exists."
     },
@@ -203,7 +206,8 @@
         "tests/test_uat_lifecycle.py::test_borrowed_stale_or_malformed_evidence_is_refused",
         "tests/test_uat_lifecycle.py::test_cited_sources_form_an_opportunity_and_nothing_more",
         "tests/test_swarm_claude_client.py::test_citations_must_come_from_retrieved_search_results",
-        "tests/test_swarm_local_client.py::test_unseen_sources_are_dropped_not_trusted"
+        "tests/test_swarm_local_client.py::test_unseen_sources_are_dropped_not_trusted",
+        "tests/test_uat_sources.py::test_part_of_a_seen_address_is_not_a_seen_address"
       ],
       "gap": "Whether a cited page truly says what is claimed is not checked."
     },
@@ -254,7 +258,8 @@
       "status": "partial",
       "tests": [
         "tests/test_swarm_local_client.py::test_missing_fields_truncation_and_redirect_refuse",
-        "tests/test_swarm_claude_client.py::test_invalid_json_raises"
+        "tests/test_swarm_claude_client.py::test_invalid_json_raises",
+        "tests/test_swarm_runtime.py::test_an_answer_of_the_wrong_shape_blocks_its_mission_and_no_other"
       ],
       "gap": "Malformed and invented results are refused. Stale and deceptive but well-formed results are not detected."
     },

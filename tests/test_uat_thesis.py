@@ -14,7 +14,7 @@ SRC = [{"url": "https://a.example/1"}, {"url": "https://b.example/2"}]
 
 def _opp(name, **kw):
     base = {"name": name, "evidence": SRC, "red_team": [
-                {"lens": "market", "refuted": False}, {"lens": "operations", "refuted": False}],
+                {"lens": lens, "refuted": False} for lens in ("market", "legal", "operations")],
             "offer": {"title": "Deadline audit", "deliverable": "a credentialing deadline audit",
                       "price_usd": 500, "unit_cost_usd": 50, "delivery_days": 7,
                       "expansion_paths": ["monthly monitoring"], "differentiation": "speed"},
@@ -26,7 +26,7 @@ def _opp(name, **kw):
 
 
 def _dossier(*opps):
-    return {"policy": {"loss_cap_usd": 500}, "opportunities": list(opps)}
+    return {"opportunities": list(opps)}
 
 
 def test_missing_is_unassessed_not_zero_not_one():

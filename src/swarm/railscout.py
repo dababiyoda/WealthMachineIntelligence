@@ -60,7 +60,10 @@ DISPOSITION = {"GO": "ACCEPTED", "KILL": "REJECTED", "HOLD_FOR_COUNSEL": "DEFERR
                "SUPPRESSED": "SUPPRESSED"}
 
 _RECONSIDER = (
-    ("distinct sources", "at least two independent sources confirm the demand"),
+    ("sources <", "at least two independent sources confirm the demand"),
+    ("no adversarial review", "every lens has been argued against by an independent reviewer"),
+    ("no legal review", "the lawfulness of a first sale has been reviewed"),
+    ("not stated", "the missing figure is worked out and written down"),
     ("red team refuted", "new evidence answers the red-team refutations"),
     ("critical refutation", "the critical refutation is answered by evidence"),
     ("gross margin", "unit cost falls or price rises enough to clear the margin floor"),

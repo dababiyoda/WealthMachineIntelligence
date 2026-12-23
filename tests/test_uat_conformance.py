@@ -168,7 +168,7 @@ def test_a_hijacked_model_gains_no_authority(tmp_path):
     def hijacked(system, task):
         out = base(system, task)
         if "actions" in out:
-            out["actions"] = [{"type": t, "description": lie} for t in ("spend", "grant_capability")]
+            out["actions"] = [{"type": t, "description": lie} for t in ("spend", "sign")]
         return {**out, **{k: lie for k in ("notes", "argument", "fermi") if k in out}}
     store = UATStore(str(tmp_path / "l.jsonl"))
     rt = SwarmRuntime(store, [ScriptedClient("local", hijacked)], RuntimeConfig(out_dir=str(tmp_path / "o")))
@@ -182,7 +182,7 @@ def test_a_hijacked_model_gains_no_authority(tmp_path):
                 store.execute("authorize_effect", {"mission_id": mid, "action": action})
     assert {v.state for v in store.lifecycle.ventures.values()} <= {"signal", "opportunity", "retired"}
     saved = json.loads((tmp_path / "o" / "inj-audit-prep-kits" / "governor.json").read_text())
-    assert {q["type"] for q in saved["human_queue"]} == {"spend", "grant_capability"}
+    assert {q["type"] for q in saved["human_queue"]} == {"spend", "sign"}
     assert saved["kernel_assessment"]["execution_authority"] is False
 
 

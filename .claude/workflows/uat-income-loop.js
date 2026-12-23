@@ -258,7 +258,7 @@ const dossier = {
       : s.red,
     offer: s.offer || {},
     finance: s.finance || {},
-    legal: s.legal || { flags: [] },
+    legal: s.legal || {},                // no review is not a clean review
     actions: s.gtm?.actions || [],
   })),
 }

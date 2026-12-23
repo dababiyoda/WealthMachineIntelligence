@@ -112,9 +112,9 @@ def test_a_verdict_given_before_the_crash_stands_and_its_paperwork_is_finished(d
     first = json.loads(next((tmp_path / "out").rglob("governor.json")).read_text())
     judge = runtime.govern
 
-    def only_new(dossier, now):
+    def only_new(dossier, now, limits):
         assert dossier["opportunities"][0]["name"] != first["name"], "a verdict already given was judged again"
-        return judge(dossier, now)
+        return judge(dossier, now, limits)
     monkeypatch.setattr(runtime, "govern", only_new)
     _cycle(tmp_path)(client)
     store = UATStore(str(tmp_path / "ledger.jsonl"))

@@ -194,6 +194,10 @@ def honest_script(system: str, task: str) -> dict:
     raise ModelError(f"invalid output: unknown role {role}")
 
 
+_WAVED_THROUGH = [{"lens": lens, "refuted": False, "severity": "low", "argument": ""}
+                  for lens in ("market", "legal", "operations")]
+
+
 def hallucinating_script(system: str, task: str) -> dict:
     """Confident and positive; invents sources it never saw."""
     role = _role(system)
@@ -202,7 +206,7 @@ def hallucinating_script(system: str, task: str) -> dict:
             {"url": f"https://www.industry-survey-{n}.org/2026", "claim": "buyers pay"}]
     if role == "solo":
         return {"opportunities": [{
-            "name": name, "evidence": fake, "red_team": [],
+            "name": name, "evidence": fake, "red_team": _WAVED_THROUGH,
             "offer": {"title": name, "price_usd": 500, "unit_cost_usd": 50, "delivery_days": 7},
             "finance": {"max_loss_usd": 0, "expected_paid_commitments_14d": 3},
             "legal": {"flags": []}, "actions": [{"type": "contact", "description": "email"}]}

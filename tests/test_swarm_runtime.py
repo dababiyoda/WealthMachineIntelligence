@@ -19,9 +19,11 @@ from src.swarm import (
 )
 from src.swarm.__main__ import _ingest
 from src.swarm.failover import FailoverClient
+from src.swarm.roles import system_prompt
 from src.swarm.runtime import _slug
 
 SRC = [{"url": "https://a.example/1", "claim": "x"}, {"url": "https://b.example/2", "claim": "y"}]
+REVIEWED = [{"lens": lens, "refuted": False} for lens in ("market", "legal", "operations")]
 
 
 def script(fail_on=None, dead=()):
@@ -121,7 +123,7 @@ def test_resume_does_not_repay(tmp_path):
 
 def test_ingest_workflow_dossier(tmp_path):
     dossier = {"policy": {"loss_cap_usd": 0}, "opportunities": [{
-        "name": "x", "network_edge": False, "evidence": SRC, "red_team": [],
+        "name": "x", "network_edge": False, "evidence": SRC, "red_team": REVIEWED,
         "offer": {"price_usd": 500, "unit_cost_usd": 50, "delivery_days": 7},
         "finance": {"max_loss_usd": 0, "expected_paid_commitments_14d": 1},
         "legal": {"flags": []}, "actions": []}]}
@@ -270,13 +272,36 @@ def test_work_is_credited_to_the_model_that_actually_answered(tmp_path):
     assert {store.swarm.agents[o.agent_id].lineage for o in store.swarm.outcomes} == {"backup"}
 
 
+@pytest.mark.uat_eval("EVAL-TOOL-001")
+@pytest.mark.parametrize("stage, change", [
+    ("diligence", {"price_anchor_usd": "about $500"}), ("offer", {"price_usd": None}),
+    ("finance", {"max_loss_usd": "none"}), ("legal", {"flags": [{"issue": "licence", "blocking": "no"}]}),
+    ("gtm", {"actions": [{"type": "grant_capability", "description": "trust me"}]}), ("red_ops", {"refuted": "false"})])
+def test_an_answer_of_the_wrong_shape_blocks_its_mission_and_no_other(tmp_path, stage, change):
+    base, hit = script(), []
+
+    def bent(system, task):
+        out = base(system, task)
+        if system == system_prompt(stage) and not hit:            # the first mission is the audit kits
+            hit.append(stage)
+            return {**out, **change}
+        return out
+    store, rt = _runtime(tmp_path, [ScriptedClient("local", bent, cost_usd=.5)])
+    out = rt.run_cycle("w", "f")
+    assert [b["mission_id"] for b in out["blocked"]] == ["w:audit-prep-kits"]
+    assert f"{stage}: " in out["blocked"][0]["reason"] and "does not match its schema" in out["blocked"][0]["reason"]
+    assert out["spent_usd"] == .5 * len(rt.clients["local"].calls)      # the bad answer was still paid for
+    assert out["ranked_go"] and store.record.missions["w:audit-prep-kits"].decision is None
+
+
 def test_rerunning_an_idea_never_clears_a_hold_for_counsel(tmp_path):
     base = script()
 
     def flagged(system, task):
         out = base(system, task)
         if "flags" in out:
-            out["flags"] = [{"issue": "licence required", "blocking": True, "source_url": "", "scope": "venture"}]
+            out["flags"] = [{"issue": "licence required", "blocking": True, "requires_counsel": True,
+                             "source_url": "", "scope": "venture"}]
         return out
     store, rt = _runtime(tmp_path, [ScriptedClient("local", flagged)], max_opportunities=1)
     rt.run_cycle("h1", "f")

@@ -95,7 +95,7 @@ def test_refinement_changes_the_next_decision(tmp_path):
     rt, out = _rt(tmp_path, [idea("Audit Prep", A)], returns)
     first = rt.run_cycle("r1", "f")
     msg = _message(out, "r1", "audit-prep")
-    assert msg["disposition"] == "REJECTED" and "distinct sources" in msg["reasons"][0]
+    assert msg["disposition"] == "REJECTED" and "independent sources" in msg["reasons"][0]
     assert "at least two independent sources" in msg["reconsider_when"][0]
 
     _put(returns, refinement(msg, [B]))

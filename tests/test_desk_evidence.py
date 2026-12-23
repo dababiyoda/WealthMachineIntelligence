@@ -8,7 +8,7 @@ from src.services import desk_evidence as D
 from src.services.opportunity_intake import OpportunityIntakeService
 from src.services.uat_governor import govern
 from tests.test_opportunity_intake import fire_packet
-from tests.test_uat_governor import POLICY, _opp
+from tests.test_uat_governor import LIMITS, _opp
 
 OFFER = "Medicare revalidation deadline feed for billing firms"
 
@@ -40,7 +40,7 @@ def test_go_is_capped_and_packet_text_cannot_switch_it_off():
 
 def test_the_governor_reworks_a_claim_already_refuted():
     def decide(name):
-        return govern({"policy": POLICY, "opportunities": [_opp(name=name)]})["decisions"][0]
+        return govern({"opportunities": [_opp(name=name)]}, limits=LIMITS)["decisions"][0]
     assert decide("Permit paperwork")["decision"] == "GO"
     hit = decide("E-Rate invoice deadline rescue")
     assert hit["decision"] == "REWORK" and "desk test" in hit["reasons"][0]

@@ -24,6 +24,10 @@ from dataclasses import dataclass, field
 from typing import Protocol
 from urllib.parse import urlsplit
 
+from adapters.contract_validation import strict_json
+
+from src.services.uat_evidence import drop_unseen, urls_in
+
 # USD per million tokens (input, output); used only for budget enforcement.
 PRICES = {"claude-opus-5-5": (4.00, 20.00), "claude-sonnet-5-5": (2.00, 10.00),
           "claude-haiku-5-5": (0.10, 0.50)}
@@ -53,17 +57,11 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         raise ModelError("local inference redirects are refused")
 
 
-def _drop_unseen_sources(node, seen: str):
-    """Remove cited sources the model could not have read: it has no web access."""
-    if isinstance(node, dict):
-        return {k: ("" if k in ("url", "source_url") and isinstance(v, str) and v not in seen
-                    else _drop_unseen_sources(v, seen)) for k, v in node.items()}
-    if isinstance(node, list):
-        kept = [v for v in node
-                if not (isinstance(v, dict) and isinstance(v.get("url"), str) and v["url"]
-                        and v["url"] not in seen)]
-        return [_drop_unseen_sources(v, seen) for v in kept]
-    return node
+def _read_answer(text) -> dict:
+    """Strict JSON: no duplicate keys, and no NaN or infinity, which no limit can catch later."""
+    data = strict_json(text)
+    json.dumps(data, allow_nan=False)                  # 1e999 parses as infinity
+    return data
 
 
 def _retrieved_urls(content) -> list[str]:
@@ -144,13 +142,13 @@ class LocalClient:
             reply = json.loads(body)["choices"][0]
             if reply.get("finish_reason") == "length":
                 raise ModelError("output truncated at max_tokens")
-            data = json.loads(reply["message"]["content"])
+            data = _read_answer(reply["message"]["content"])
         except (KeyError, IndexError, TypeError, ValueError) as exc:
             raise ModelError(f"invalid local model completion: {exc}") from exc
         missing = [k for k in schema.get("required", []) if not isinstance(data, dict) or k not in data]
         if missing:
             raise ModelError(f"local model omitted required fields: {missing}")
-        return Completion(_drop_unseen_sources(data, task), 0.0, self.model)
+        return Completion(drop_unseen(data, urls_in(task)), 0.0, self.model)
 
 
 class ClaudeClient:
@@ -194,13 +192,13 @@ class ClaudeClient:
                 raise ModelError("output truncated at max_tokens")
             text = next((b.text for b in reversed(response.content) if b.type == "text"), "")
             try:
-                data = json.loads(text)
-            except json.JSONDecodeError as exc:
+                data = _read_answer(text)
+            except ValueError as exc:
                 raise ModelError(f"invalid JSON from model: {exc}") from exc
             # A citation stands only if its URL was in the task or in a search
             # result this call actually retrieved; invented sources are dropped
             # so the governor's two-source rule cannot be met by fabrication.
-            return Completion(_drop_unseen_sources(data, task + "\n" + "\n".join(retrieved)),
+            return Completion(drop_unseen(data, urls_in("\n".join([task, *retrieved]))),
                               cost, response.model, usage)
         raise ModelError("too many pause_turn continuations")
 

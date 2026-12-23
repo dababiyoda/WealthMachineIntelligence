@@ -9,7 +9,7 @@ from src.services.uat_lifecycle import SPEC
 from src.services.uat_store import UATStore
 from src.swarm import RuntimeConfig, ScriptedClient, SwarmRuntime
 from tests.test_swarm_runtime import script
-from tests.test_uat_governor import POLICY, _opp
+from tests.test_uat_governor import LIMITS, _opp
 from tests.test_uat_missions import NOW, _contract
 
 VENDORED = SPEC.parents[2] / "contracts" / "kernel"
@@ -25,7 +25,7 @@ CASES = {
 @pytest.mark.parametrize("decision", sorted(CASES))
 def test_every_governor_verdict_is_a_valid_kernel_assessment(decision):
     change, verdict = CASES[decision]
-    d = govern({"policy": POLICY, "opportunities": [_opp(**change)]}, NOW)["decisions"][0]
+    d = govern({"opportunities": [_opp(**change)]}, NOW, LIMITS)["decisions"][0]
     a = d["kernel_assessment"]
     assert d["decision"] == decision and a["verdict"] == verdict
     kc.schema_validator(json.loads((VENDORED / "venture-assessment.schema.json").read_text())).validate(a)
@@ -34,7 +34,7 @@ def test_every_governor_verdict_is_a_valid_kernel_assessment(decision):
 
 
 def test_an_assessment_invents_nothing():
-    a = govern({"policy": POLICY, "opportunities": [_opp(red_team=[])]}, NOW)["decisions"][0]["kernel_assessment"]
+    a = govern({"opportunities": [_opp(red_team=[])]}, NOW, LIMITS)["decisions"][0]["kernel_assessment"]
     cases = a["adversarial_cases"]
     assert cases["bull"] == "No claim text recorded; 2 source(s) cited."
     assert cases["bear"].startswith("No red-team review")
@@ -43,7 +43,7 @@ def test_an_assessment_invents_nothing():
 
 
 def test_a_critical_refutation_is_carried_as_the_capping_case():
-    a = govern({"policy": POLICY, "opportunities": [_opp(**CASES[KILL][0])]}, NOW)["decisions"][0]
+    a = govern({"opportunities": [_opp(**CASES[KILL][0])]}, NOW, LIMITS)["decisions"][0]
     cases = a["kernel_assessment"]["adversarial_cases"]
     assert cases["capping_cases"] == ["bear"] and "already free" in cases["bear"]
 

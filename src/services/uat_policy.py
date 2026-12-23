@@ -10,13 +10,16 @@ act outside UAT comes only from the Kernel's ConsequenceGate, which this
 repository does not hold.
 
 `Policy` holds the numeric venture limits. The governor, the runtime and the
-income-loop workflow all take their defaults from it (audit C15); a caller may
-state different limits, but no module keeps its own defaults.
+income-loop workflow all take their defaults from it (audit C15). A dossier may
+ask to be judged more strictly than the limits in force, never less: agents
+write dossiers, and an agent does not set its own cap. Only the operator who
+calls the governor can pass wider limits.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+import math
+from dataclasses import dataclass, fields
 
 POLICY_VERSION = "uat-policy/1"
 
@@ -69,10 +72,14 @@ class Policy:
     loss_cap_usd: float = 0.0              # worst-case cash loss per experiment
     timebox_days: int = 30                 # first paid delivery inside this window
     min_gross_margin: float = 0.60
-    min_sources: int = 2                   # independent evidence URLs required
+    min_sources: int = 2                   # independent publishers required, not addresses
 
     def validate(self) -> list[str]:
-        problems = []
+        problems = [f"{f.name} must be a finite number" for f in fields(self)
+                    if not isinstance(v := getattr(self, f.name), (int, float))
+                    or isinstance(v, bool) or not math.isfinite(v)]
+        if problems:
+            return problems
         if self.loss_cap_usd < 0:
             problems.append("loss cap may not be negative")
         if self.timebox_days <= 0:
@@ -82,3 +89,9 @@ class Policy:
         if self.min_sources < 1:
             problems.append("at least one evidence source is always required")
         return problems
+
+    def looser_than(self, limits: Policy) -> list[str]:
+        """The limits this policy would relax."""
+        wider = ("loss_cap_usd", "timebox_days")
+        return [f.name for f in fields(self) if (a := getattr(self, f.name)) != (b := getattr(limits, f.name))
+                and (a > b) == (f.name in wider)]

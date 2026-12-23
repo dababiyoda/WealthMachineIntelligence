@@ -69,7 +69,7 @@ def test_a_refuted_claim_is_recognised_by_the_name_of_the_idea(tmp_path):
 def test_a_resume_does_not_restore_a_hold_a_person_released(tmp_path):
     def held(system, task):
         if "ROLE: Aegis" in system and "Audit" in task and "Offer:" in task:
-            return {"flags": [{"issue": "licence", "blocking": True, "scope": "venture"}], "notes": ""}
+            return {"flags": [{"issue": "licence", "blocking": True, "requires_counsel": True, "source_url": "", "scope": "venture"}], "notes": ""}
         return script()(system, task)
     respond = ideas("Audit Prep Kits", "Grant Briefs", base=held)
     store, out = cycle(tmp_path, respond, max_model_calls=12)

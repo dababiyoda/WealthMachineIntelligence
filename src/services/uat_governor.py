@@ -6,7 +6,7 @@ they never decide their own fate. This module does, from the dossier the
 agents produce, with rules fixed in advance
 (docs/MASTER_PLAN_EFFECT_COMPILATION.md):
 
-    unverified (no sources)               -> KILL
+    fewer than two independent publishers -> KILL
     red team: >=2 refutations, or any
       critical refutation                 -> KILL
     worst-case loss above the loss cap    -> REWORK
@@ -17,6 +17,8 @@ agents produce, with rules fixed in advance
                                              per-venture hold (e.g. business
                                              licence, CAN-SPAM sender identity)
     claim a desk test already refuted     -> REWORK
+    a figure not stated or impossible     -> REWORK (never read as zero)
+    a review that did not happen          -> REWORK (never read as clean)
     otherwise                             -> GO (to Alfonso's decision queue)
 
 Single Bottleneck Metric: verified net cash collected from paying customers
@@ -34,7 +36,9 @@ Hard invariants:
 from __future__ import annotations
 
 import json
+import math
 import sys
+from dataclasses import replace
 from datetime import datetime, timezone
 
 SBM = ("verified net cash collected from paying customers of "
@@ -42,6 +46,7 @@ SBM = ("verified net cash collected from paying customers of "
 
 from src.services.desk_evidence import refuted as refuted_claims
 from src.services.kernel_contracts import governor_assessment
+from src.services.uat_evidence import independent_sites
 from src.services.uat_policy import ACTION_CLASS, GRANTED_ACTIONS, Policy
 
 # One action policy (uat_policy.py): everything from external contact up.
@@ -59,16 +64,20 @@ class GovernorRefusal(ValueError):
     """The dossier or policy is inadmissible. Fails closed."""
 
 
-def _num(opp: dict, *path, default=0.0) -> float:
+def _num(opp: dict, *path) -> float | None:
+    """A stated, finite, non-negative figure, or None. None is unknown, never zero."""
     node = opp
     for key in path:
-        if not isinstance(node, dict):
-            return default
-        node = node.get(key)
+        node = node.get(key) if isinstance(node, dict) else None
     try:
-        return float(node)
+        value = float(node) if not isinstance(node, bool) else math.nan
     except (TypeError, ValueError):
-        return default
+        return None
+    return value if math.isfinite(value) and value >= 0 else None
+
+
+# Three ways an idea dies, each examined by someone who tried to kill it.
+LENSES = {"market": {"market"}, "legal": {"legal"}, "execution": {"operations", "people"}}
 
 
 def assess(opp: dict, policy: Policy) -> dict:
@@ -76,39 +85,51 @@ def assess(opp: dict, policy: Policy) -> dict:
     name = str(opp.get("name") or opp.get("id") or "unnamed")
     kill, rework, hold = [], [], []
 
-    sources = {e.get("url") for e in opp.get("evidence", [])
-               if isinstance(e, dict) and e.get("url")}
+    sources = independent_sites(opp.get("evidence"))
     if len(sources) < policy.min_sources:
-        kill.append(f"unverified: {len(sources)} distinct sources < {policy.min_sources}")
+        kill.append(f"unverified: {len(sources)} independent sources < {policy.min_sources}")
 
-    refuted = [r for r in opp.get("red_team", []) if r.get("refuted")]
+    reviews = [r for r in opp.get("red_team") or [] if isinstance(r, dict)]
+    refuted = [r for r in reviews if r.get("refuted")]
+    critical = [r for r in refuted if r.get("severity") == "critical"]
     if len(refuted) >= 2:
         kill.append(f"red team refuted {len(refuted)} lenses: "
                     + ", ".join(str(r.get("lens")) for r in refuted))
-    elif any(r.get("severity") == "critical" for r in refuted):
-        kill.append(f"critical refutation: {refuted[0].get('lens')}")
+    elif critical:
+        kill.append(f"critical refutation: {critical[0].get('lens')}")
+    examined = {r.get("lens") for r in reviews if isinstance(r.get("refuted"), bool)}
+    unexamined = [k for k, names in LENSES.items() if not names & examined]
+    if unexamined:
+        rework.append("no adversarial review of: " + ", ".join(unexamined))
 
-    price = _num(opp, "offer", "price_usd")
-    unit_cost = _num(opp, "offer", "unit_cost_usd")
-    margin = (price - unit_cost) / price if price > 0 else 0.0
-    if price <= 0:
+    price, unit_cost = _num(opp, "offer", "price_usd"), _num(opp, "offer", "unit_cost_usd")
+    margin = (price - unit_cost) / price if price and unit_cost is not None else 0.0
+    if not price:
         rework.append("offer has no price; a free offer cannot move the SBM")
+    elif unit_cost is None:
+        rework.append("unit cost is not stated, so the margin is unknown")
     elif margin < policy.min_gross_margin:
         rework.append(f"gross margin {margin:.0%} < floor {policy.min_gross_margin:.0%}")
 
-    max_loss = _num(opp, "finance", "max_loss_usd", default=float("inf"))
-    if max_loss > policy.loss_cap_usd:
+    max_loss = _num(opp, "finance", "max_loss_usd")
+    if max_loss is None:
+        rework.append("worst-case loss is not stated")
+    elif max_loss > policy.loss_cap_usd:
         rework.append(f"worst-case loss ${max_loss:,.0f} exceeds cap ${policy.loss_cap_usd:,.0f}")
 
-    delivery = _num(opp, "offer", "delivery_days", default=float("inf"))
-    if delivery > policy.timebox_days:
+    delivery = _num(opp, "offer", "delivery_days")
+    if delivery is None:
+        rework.append("time to first delivery is not stated")
+    elif delivery > policy.timebox_days:
         rework.append(f"first delivery {delivery:g}d exceeds {policy.timebox_days}d time box")
 
     offer = opp.get("offer") if isinstance(opp.get("offer"), dict) else {}
     rework += refuted_claims(opp.get("name"), opp.get("thesis"), *(v for v in offer.values() if isinstance(v, str)))
 
-    prerequisites = []
-    for flag in opp.get("legal", {}).get("flags", []):
+    prerequisites, legal = [], opp.get("legal") if isinstance(opp.get("legal"), dict) else {}
+    if not isinstance(legal.get("flags"), list):
+        rework.append("no legal review on record")
+    for flag in legal.get("flags") or []:
         if not flag.get("blocking"):
             continue
         if flag.get("scope") == "institution":
@@ -135,33 +156,43 @@ def assess(opp: dict, policy: Policy) -> dict:
     else:
         decision, reasons = GO, ["all gates passed; awaiting Alfonso's decision"]
 
-    expected_paid = _num(opp, "finance", "expected_paid_commitments_14d")
-    projected_net = round((price - unit_cost) * expected_paid, 2)
-    leverage = projected_net / max(max_loss, 1.0) if max_loss != float("inf") else 0.0
+    expected_paid = _num(opp, "finance", "expected_paid_commitments_14d") or 0.0
+    projected_net = round((price - unit_cost) * expected_paid, 2) if price and unit_cost is not None else 0.0
+    leverage = projected_net / max(max_loss, 1.0) if max_loss is not None else 0.0
     if opp.get("network_edge"):
         leverage *= 1.5                    # trusted access is the wedge the plan rests on
 
     return {"name": name, "decision": decision, "decision_verb": DECISION_VERB[decision],
             "reasons": reasons,
             "gross_margin": round(margin, 3), "projected_net_30d_usd": projected_net,
-            "max_loss_usd": max_loss if max_loss != float("inf") else None,
+            "max_loss_usd": max_loss,
             "network_edge": bool(opp.get("network_edge")),
             "leverage": round(leverage, 3),
             "human_queue": queue if decision in (GO, HOLD) else [],
             "founder_prerequisites": prerequisites}
 
 
-def govern(dossier: dict, now: datetime | None = None) -> dict:
+def govern(dossier: dict, now: datetime | None = None, limits: Policy | None = None) -> dict:
     """Decide every opportunity in an agent-produced dossier.
+
+    `limits` are the operator's; without them the founder's standing policy holds.
+    The dossier's own `policy` can only be stricter.
 
     Each decision also leaves as a Kernel VentureAssessment (audit C4), which
     is the only form of a verdict other organs should read."""
     if not isinstance(dossier, dict) or not isinstance(dossier.get("opportunities"), list):
         raise GovernorRefusal("dossier requires an 'opportunities' list")
-    policy = Policy(**dossier.get("policy", {}))
-    problems = policy.validate()
+    limits = limits or Policy()
+    try:
+        policy = replace(limits, **(dossier.get("policy") or {}))
+    except TypeError as exc:
+        raise GovernorRefusal(f"invalid policy: {exc}") from exc
+    problems = limits.validate() or policy.validate()
     if problems:
         raise GovernorRefusal(f"invalid policy: {problems}")
+    looser = policy.looser_than(limits)
+    if looser:
+        raise GovernorRefusal(f"a dossier may not relax the limits in force: {looser}")
 
     assessed_at = (now or datetime.now(timezone.utc)).astimezone(timezone.utc).isoformat()
     results = []
