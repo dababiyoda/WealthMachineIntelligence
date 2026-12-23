@@ -26,8 +26,8 @@ from typing import Any, Dict, Optional
 from uuid import uuid4
 
 from src.network_my_networth.system import NetworkWealthEngine
+from src.services import desk_evidence
 from src.services.adversarial import build_cases, severe_unresolved
-from src.services.desk_evidence import cap_assessment
 from src.services.venture_protocol import (
     FINANCE_EDUCATION_FLAG,
     LEGAL_RISK_FLAGS,
@@ -115,6 +115,8 @@ class OpportunityIntakeService:
 
     def _finalize(self, packet: Dict[str, Any], report: Dict[str, Any]) -> Dict[str, Any]:
         assessment = self._to_assessment(packet, report)
+        assessment["go_no_go"], known = desk_evidence.cap_assessment(packet, assessment["go_no_go"])
+        assessment["reasons"] += known
         validate_assessment_wire(assessment)
 
         self._assessments[assessment["id"]] = assessment
@@ -184,8 +186,6 @@ class OpportunityIntakeService:
             reasons.append(
                 f"severe unresolved adversarial case(s) cap the verdict: {severe}"
             )
-        go_no_go, known = cap_assessment(packet, go_no_go)
-        reasons += known
         for case in cases:
             if case["stance"] == "against" and case["severity"] != "low":
                 reasons.append(f"[{case['case']}] {case['argument']}")
