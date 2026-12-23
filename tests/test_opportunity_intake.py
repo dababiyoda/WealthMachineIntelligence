@@ -11,6 +11,7 @@ from datetime import datetime, timezone
 
 import pytest
 from fastapi.testclient import TestClient
+from tests.fixtures.auth import configure, SyntheticBridgeClient
 
 from src.services.opportunity_intake import (
     OpportunityIntakeService,
@@ -170,9 +171,9 @@ def test_no_evidence_needs_more_evidence(service):
 # ---------------------------------------------------------------------- #
 def test_requires_human_approval_cannot_be_disabled(service):
     sneaky = fire_packet(id="packet-sneaky")
-    sneaky["requires_human_approval"] = False  # inbound attempt is ignored
-    assessment = service.evaluate_packet(sneaky)
-    assert assessment["requires_human_approval"] is True
+    sneaky["requires_human_approval"] = False  # unknown authority field is refused
+    with pytest.raises(ValueError):
+        service.evaluate_packet(sneaky)
 
 
 def test_assessment_wire_rejects_self_executing_assessment(service):
@@ -187,16 +188,10 @@ def test_assessment_wire_rejects_self_executing_assessment(service):
 # ---------------------------------------------------------------------- #
 @pytest.fixture()
 def client(service, monkeypatch):
+    configure(monkeypatch)
     monkeypatch.delenv("WEALTHMACHINE_INTAKE_TOKEN", raising=False)
-    # These endpoint tests exercise the LEGACY UNSIGNED path, which since the
-    # 2026-08-23 transport-parity change must be asked for by name rather than
-    # obtained by leaving WEALTHMACHINE_SIGNING_KEY unset. Making it explicit
-    # here is the point of the change: an unsigned request is now a deliberate
-    # development choice, and a deployment that simply forgot to configure a key
-    # fails closed instead of silently accepting claimed identities.
-    monkeypatch.setenv("UNIIMENTE_BRIDGE_DEV_UNSIGNED", "1")
     from src.api.main import app
-    return TestClient(app)
+    return SyntheticBridgeClient(app)
 
 
 def test_intake_endpoint_round_trip(client):
@@ -231,13 +226,9 @@ def test_intake_endpoint_missing_assessment_404s(client):
     assert client.get("/api/ventures/unknown-id/assessment").status_code == 404
 
 
-def test_intake_token_enforced_when_configured(service, monkeypatch):
+def test_static_intake_token_cannot_replace_jwt(service, monkeypatch):
+    configure(monkeypatch)
     monkeypatch.setenv("WEALTHMACHINE_INTAKE_TOKEN", "sekrit")
-    # This test's subject is the intake TOKEN, not the transport. It builds its
-    # own client rather than using the `client` fixture, so it opts into the
-    # legacy unsigned path itself — otherwise the authorized request below is
-    # refused by transport verification and the test stops measuring the token.
-    monkeypatch.setenv("UNIIMENTE_BRIDGE_DEV_UNSIGNED", "1")
     from src.api.main import app
     client = TestClient(app)
 
@@ -249,4 +240,8 @@ def test_intake_token_enforced_when_configured(service, monkeypatch):
         json=fire_packet(id="packet-auth"),
         headers={"Authorization": "Bearer sekrit"},
     )
-    assert allowed.status_code == 200
+    assert allowed.status_code == 401
+    # A real synthetic signed principal plus signed body still works.
+    assert SyntheticBridgeClient(app).post(
+        "/api/opportunities/intake", json=fire_packet(id="packet-signed")
+    ).status_code == 200

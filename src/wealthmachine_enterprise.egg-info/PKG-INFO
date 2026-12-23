@@ -3,6 +3,7 @@ Name: wealthmachine-enterprise
 Version: 1.0.0
 Summary: Enterprise-grade AI-driven digital business opportunity identification and scaling system
 Requires-Python: >=3.11
+Requires-Dist: uniimente-kernel-boundaries @ https://github.com/dababiyoda/uniimente-kernel/archive/4999acff1a69502c05af455fbccfca380cad18ee.tar.gz
 Requires-Dist: alembic>=1.16.4
 Requires-Dist: celery>=5.5.3
 Requires-Dist: fastapi>=0.116.1
