@@ -85,7 +85,16 @@ This is not legal advice.
 
 `tests/test_desk_evidence.py` runs invented firms through every branch: early stop, proceed, four more, both late outcomes, an unfinished set, a duplicate firm, extra firms added after a stop, synthetic firms passed as real, and real firms without an authorization reference. Rehearsal results are graded E0.
 
+## Recording it
+
+```
+python -m src.services.buyer_test template > runs/buyer-test.json
+python -m src.services.buyer_test score runs/buyer-test.json
+```
+
+Fill in one entry per firm, using a code rather than its name. `runs/` never goes to git. The program refuses to score without the authorization reference. Once the rule ends the test it prints a record of counts only, with no firm, person or note.
+
 ## Afterwards
 
-- **Stop:** add a record to `desk_tests.json`, close the wedge and move to the next candidate.
+- **Stop:** add that record to `desk_tests.json` in a reviewed change. Every later credentialing offer is then lowered automatically. Move to the next candidate.
 - **Proceed:** design the paid pilot around the cost firms named most often, and bring it back for its own authorization.

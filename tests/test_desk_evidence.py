@@ -97,3 +97,46 @@ def test_only_a_recent_documented_cost_counts(change):
 def test_the_rule_separates_a_real_problem_from_a_rare_one():
     assert B.chance_of_proceeding(0.05) < 0.02
     assert B.chance_of_proceeding(0.50) > 0.88
+
+
+# -- from the founder's notes to the next verdict (invented answers, marked real only inside this test) --
+def notes(tmp_path, hits, **top):
+    t = B.template()
+    for i, c in enumerate(t["conversations"]):
+        c |= {"held_on": f"2027-01-{i + 1:02d}", "completed": True, "clock": "caqh"}
+        if i < hits:
+            c |= {"usd_lost_or_paid": 4000, "months_ago": 2, "evidence_note": "PRIVATE-NOTE"}
+    path = tmp_path / "notes.json"
+    path.write_text(json.dumps({**t, "authorization_ref": "founder 2027-01-01", **top}))
+    return str(path)
+
+
+def test_a_failed_buyer_test_lowers_the_next_credentialing_verdict(tmp_path, capsys):
+    assert B.main(["score", notes(tmp_path, 1)]) == 0
+    out = capsys.readouterr().out
+    record = json.loads(out)["registry_record"]
+    assert "PRIVATE-NOTE" not in out and '"F1"' not in out            # counts only
+    registry = tmp_path / "desk.json"
+    registry.write_text(json.dumps({"records": [record]}))
+    offer = "Done-for-you CAQH credentialing upkeep"                    # the present registry lets this one through
+    assert not D.refuted(offer) and D.refuted(offer, path=registry)
+    assert not D.refuted("permit audit for contractors", path=registry)
+
+
+def test_a_passed_buyer_test_raises_nothing_and_an_open_one_leaves_no_record(tmp_path, capsys):
+    B.main(["score", notes(tmp_path, 4)])
+    record = json.loads(capsys.readouterr().out)["registry_record"]
+    assert record["status"] == "supported" and record["measured"]["by_clock"] == {"caqh": 4}
+    B.main(["score", notes(tmp_path, 2)])
+    assert json.loads(capsys.readouterr().out)["registry_record"] is None
+    rehearsed = [firm(i, held_on="2027-01-01") for i in range(8)]
+    assert B.registry_record(rehearsed, B.score(rehearsed, None, rehearsal=True)) is None
+
+
+def test_unauthorized_notes_and_a_blank_sheet_give_no_result(tmp_path, capsys):
+    assert B.main(["score", notes(tmp_path, 4, authorization_ref="")]) == 1
+    assert "authorization" in capsys.readouterr().err
+    blank = tmp_path / "blank.json"
+    blank.write_text(json.dumps({**B.template(), "authorization_ref": "x"}))
+    assert B.main(["score", str(blank)]) == 0
+    assert json.loads(capsys.readouterr().out)["held"] == 0
