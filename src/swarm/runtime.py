@@ -5,8 +5,9 @@ One cycle:
     scout (Prometheus) -> per opportunity, as a mission in the ledger:
       diligence (Logos) -> red team (Veritas / Aegis / Strategos, routed to a
       different model lineage than the producer where one exists) -> offer
-      (Daedalus) -> finance (Aurelius) + legal (Aegis) -> drafts (Concord)
-      -> deterministic governor -> independent review -> decision verb
+      (Daedalus) -> finance (Aurelius) + legal (Aegis) -> deterministic governor
+      -> drafts (Concord), only for an offer that passed -> independent review
+      -> decision verb
     -> every stage recorded as a graded outcome; a founder brief written;
     every idea that is not a GO (including ones the cycle could not reach)
     kept as a RailScout packet for the Idea Refinery.
@@ -29,7 +30,7 @@ import hashlib
 import json
 import os
 from dataclasses import dataclass
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timedelta
 
 from src.services.kernel_contracts import packet_id, schema_validator
 from src.services.uat_governor import govern
@@ -131,7 +132,11 @@ class SwarmRuntime:
         if avoid_lineage and avoid_lineage in _lineages(client):
             client = next((c for c in self.clients.values()   # cross-lineage review when possible
                            if avoid_lineage not in _lineages(c)), client)
-        completion = client.complete(system_prompt(stage), task, schema, web)
+        try:
+            completion = client.complete(system_prompt(stage), task, schema, web)
+        except Exception as exc:
+            self.spent_usd += getattr(exc, "cost_usd", 0.0)
+            raise
         self.spent_usd += completion.cost_usd            # an unusable answer was still paid for
         wrong = next(schema_validator(schema).iter_errors(completion.data), None)
         if wrong:                                        # no route is trusted to have enforced it
@@ -145,7 +150,7 @@ class SwarmRuntime:
     def run_cycle(self, run_id: str, focus: str, now: datetime | None = None) -> dict:
         if os.getenv("UAT_SWARM_PAUSED", "").strip() not in ("", "0", "false"):
             raise SwarmPaused("UAT_SWARM_PAUSED is set; no cycle started")
-        now = now or datetime.now(timezone.utc)
+        now = now or self.store.now()
         os.makedirs(self.config.out_dir, exist_ok=True)
 
         feedback = (consume_returns(self.config.out_dir, self.config.railscout_returns_dir, now)
@@ -188,7 +193,7 @@ class SwarmRuntime:
         rehearsals = self._rehearse(results, now)
         any_go = any(r["decision"] == GO for r in results)
         if scout_agent and not any(o.mission_id == f"{run_id}:scout" for o in self.store.swarm.outcomes):
-            self._outcome(scout_agent, f"{run_id}:scout", "scout", any_go, scout_cost, now)
+            self._outcome(scout_agent, f"{run_id}:scout", "scout", any_go, scout_cost)
         kept = self._keep_ideas(run_id, opportunities, results, blocked, stopped, now, suppressed)
         knowledge.remember_rejections(kept["kept"])
         knowledge.mark_seeds_used([o["lineage"]["refinement_id"] for o in seeds], run_id)
@@ -348,7 +353,7 @@ class SwarmRuntime:
         m = self.store.record.missions[mission_id]
         judged = self._saved_verdict(mission_id) if m.state != "RUNNING" else None
         if not m.decision:
-            self._open_venture(opp, mission_id, now)
+            self._open_venture(opp, mission_id)
         paid_path = self._paid_path(mission_id)
         paid = _read_json(paid_path)
 
@@ -383,26 +388,27 @@ class SwarmRuntime:
             known = self.store.swarm.agents.get(agents["red_legal"])
             red_legal_lineage = known.lineage if known else agents["red_legal"].split("-", 1)[1]
             run("legal", f"{ctx}\nOffer: {json.dumps(offer)}", red_legal_lineage)
-            run("gtm", f"Offer: {json.dumps(offer)}\nBuyer: {opp.get('buyer', '')}")
 
         if analyst["verdict"] == "not_viable":
             red.append({"lens": "diligence", "refuted": True, "severity": "critical",
                         "argument": analyst["notes"], "evidence": []})
         limits = Policy(loss_cap_usd=self.config.cash_cap_usd, timebox_days=self.config.timebox_days,
                         min_gross_margin=self.config.min_gross_margin)
-        dossier = {"opportunities": [{
-                       "name": mission_id, "thesis": f"{opp['name']}. {opp.get('one_liner', '')}", "network_edge": False,
-                       "packet_id": self._packet_id(mission_id, opp),
-                       "evidence": opp.get("evidence", []) + analyst.get("demand_evidence", []),
-                       "red_team": red, "offer": outputs.get("offer", {}),
-                       "finance": outputs.get("finance", {}),
-                       "legal": outputs.get("legal", {}),
-                       "actions": outputs.get("gtm", {}).get("actions", [])}]}
-        verdict = judged or govern(dossier, now, limits)["decisions"][0]   # a verdict given is not reopened
+        case = {"name": mission_id, "thesis": f"{opp['name']}. {opp.get('one_liner', '')}", "network_edge": False,
+                "packet_id": self._packet_id(mission_id, opp),
+                "evidence": opp.get("evidence", []) + analyst.get("demand_evidence", []),
+                "red_team": red, "offer": outputs.get("offer", {}), "finance": outputs.get("finance", {}),
+                "legal": outputs.get("legal", {}), "actions": []}
+        verdict = judged or govern({"opportunities": [case]}, now, limits)["decisions"][0]
+        if verdict["decision"] == GO:                    # nobody drafts outreach for an offer that did not pass
+            drafts = run("gtm", f"Offer: {json.dumps(outputs['offer'])}\nBuyer: {opp.get('buyer', '')}")
+            if not judged:                               # a verdict given is not reopened
+                case["actions"] = drafts["actions"]
+                verdict = govern({"opportunities": [case]}, now, limits)["decisions"][0]
         if not judged:
             self._save(mission_id, "governor", verdict)
             ex("transition", {"mission_id": mission_id, "state": "REVIEW", "by": "Logos"})
-        urls = [e["url"] for e in dossier["opportunities"][0]["evidence"]]
+        urls = [e["url"] for e in case["evidence"]]
         if m.state == "REVIEW":
             ex("review", {"mission_id": mission_id, "reviewer": "Veritas",
                           "claims": [{"claim": f"demand for {opp['name']}", "evidence": urls}],
@@ -420,7 +426,7 @@ class SwarmRuntime:
             else:
                 accepted = verdict["decision"] == GO
             if not any(o.mission_id == mission_id and o.stage == stage for o in self.store.swarm.outcomes):
-                self._outcome(agent, mission_id, stage, accepted, costs[stage], now)
+                self._outcome(agent, mission_id, stage, accepted, costs[stage])
         return {"mission_id": mission_id, "name": opp["name"], **verdict,
                 "offer": outputs.get("offer"), "finance": outputs.get("finance"),
                 "gtm": outputs.get("gtm"), "evidence": urls}
@@ -432,32 +438,31 @@ class SwarmRuntime:
         name = _slug(opp["name"])
         return packet_id(_slug(mission_id[: -len(name) - 1]), name)
 
-    def _open_venture(self, opp: dict, mission_id: str, now: datetime) -> None:
+    def _open_venture(self, opp: dict, mission_id: str) -> None:
         venture = self.store.lifecycle.ventures.get(_slug(opp["name"]))
         if venture is None or venture.state == "retired":
             self.store.execute("open_venture", {"venture_id": _slug(opp["name"]), "by": "Prometheus",
-                                                "source": mission_id, "at": now.isoformat()})
+                                                "source": mission_id})
 
     def _advance_venture(self, mission_id: str, opp: dict, verdict: dict, now: datetime) -> None:
         """A model's cited sources are E1: they can form an opportunity and nothing more.
         A venture held for counsel stays held however often it is rerun; a person releases it."""
         venture = self.store.lifecycle.ventures[_slug(opp["name"])]
-        vid, at, why = venture.venture_id, now.isoformat(), "; ".join(verdict["reasons"])
+        vid, why = venture.venture_id, "; ".join(verdict["reasons"])
         if verdict["decision"] == GO and venture.state == "signal" and venture.posture == "active":
             self.store.execute("lifecycle_transition", {
                 "venture_id": vid, "to_state": "opportunity", "requester": "Logos",
-                "verifier": "Veritas", "at": at, "evidence_refs": [{
+                "verifier": "Veritas", "evidence_refs": [{
                     "packet_id": self._packet_id(mission_id, opp), "evidence_grade": "E1",
                     "venture_id": vid, "scope": "opportunity",
                     "review_at": (now + timedelta(days=90)).isoformat()}]})
         elif verdict["decision"] == "KILL" and venture.state != "retired" and not self._reopened(venture, mission_id):
-            self.store.execute("retire_venture", {"venture_id": vid, "by": "Hegemony",
-                                                  "reason": why, "at": at})
+            self.store.execute("retire_venture", {"venture_id": vid, "by": "Hegemony", "reason": why})
         elif verdict["decision"] == "HOLD_FOR_COUNSEL" and venture.posture == "active" and not any(
                 h["event"] == "posture" and h["by"] == "Hegemony" and h["reason"] == f"{mission_id}: {why}"
                 for h in venture.history):               # one hold per mission: a release by a person stands
             self.store.execute("set_posture", {"venture_id": vid, "posture": "held",
-                                               "by": "Hegemony", "reason": f"{mission_id}: {why}", "at": at})
+                                               "by": "Hegemony", "reason": f"{mission_id}: {why}"})
 
     def _reopened(self, venture, mission_id: str) -> bool:
         """The idea came back through a later mission, so this older verdict no longer retires it."""
@@ -477,12 +482,11 @@ class SwarmRuntime:
         self.store.execute("save_artifact", {"mission_id": mission_id, "bot": "Logos",
                                              "artifact_ref": path})
 
-    def _outcome(self, agent_id: str, mission_id: str, stage: str, accepted: bool,
-                 cost: float, now: datetime) -> None:
+    def _outcome(self, agent_id: str, mission_id: str, stage: str, accepted: bool, cost: float) -> None:
         self.store.execute("record_outcome", {
             "agent_id": agent_id, "mission_id": mission_id, "stage": stage,
             "accepted": accepted, "grade": "deterministic", "reviewer_id": "check:governor",
-            "at": now.isoformat(), "cost_usd": round(cost, 6)})
+            "cost_usd": round(cost, 6)})
 
     def _block(self, mission_id: str, reason: str) -> None:
         m = self.store.record.missions.get(mission_id)
@@ -509,6 +513,9 @@ class SwarmRuntime:
         lines += ["## Human decision queue", ""]
         queue = [q for r in results for q in r["human_queue"]]
         lines += [f"- [{q['type']}] {q['opportunity']}: {q['description']}" for q in queue] or ["- (empty)"]
+        asked = [f"- {r['name']}: {q}" for r in results for q in r["counsel_questions"]]
+        if asked:
+            lines += ["", "## Questions for counsel (none of these held an idea)", "", *asked]
         lines += ["", "## RECONFIGURE / PARK / KILL", ""]
         lines += [f"- {r['decision_verb']} {r['name']}: {'; '.join(r['reasons'])}"
                   for r in results if r["decision"] != GO] or ["- (none)"]

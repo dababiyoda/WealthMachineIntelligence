@@ -35,6 +35,7 @@ Hard invariants:
 
 from __future__ import annotations
 
+import argparse
 import json
 import math
 import sys
@@ -126,11 +127,13 @@ def assess(opp: dict, policy: Policy) -> dict:
     offer = opp.get("offer") if isinstance(opp.get("offer"), dict) else {}
     rework += refuted_claims(opp.get("name"), opp.get("thesis"), *(v for v in offer.values() if isinstance(v, str)))
 
-    prerequisites, legal = [], opp.get("legal") if isinstance(opp.get("legal"), dict) else {}
+    prerequisites, questions, legal = [], [], opp.get("legal") if isinstance(opp.get("legal"), dict) else {}
     if not isinstance(legal.get("flags"), list):
         rework.append("no legal review on record")
     for flag in legal.get("flags") or []:
         if not flag.get("blocking"):
+            if flag.get("requires_counsel"):          # not a reason to stop; still not to be lost
+                questions.append(str(flag.get("issue")))
             continue
         if flag.get("scope") == "institution":
             prerequisites.append(str(flag.get("issue")))
@@ -169,7 +172,7 @@ def assess(opp: dict, policy: Policy) -> dict:
             "network_edge": bool(opp.get("network_edge")),
             "leverage": round(leverage, 3),
             "human_queue": queue if decision in (GO, HOLD) else [],
-            "founder_prerequisites": prerequisites}
+            "founder_prerequisites": prerequisites, "counsel_questions": questions}
 
 
 def govern(dossier: dict, now: datetime | None = None, limits: Policy | None = None) -> dict:
@@ -217,14 +220,27 @@ def govern(dossier: dict, now: datetime | None = None, limits: Policy | None = N
     }
 
 
+def add_limit_options(parser: argparse.ArgumentParser) -> None:
+    """The operator's limits. A dossier that wants wider ones is refused until the operator says so here."""
+    parser.add_argument("--loss-cap-usd", type=float, default=Policy.loss_cap_usd)
+    parser.add_argument("--timebox-days", type=int, default=Policy.timebox_days)
+    parser.add_argument("--min-gross-margin", type=float, default=Policy.min_gross_margin)
+
+
+def limits_from(ns: argparse.Namespace) -> Policy:
+    return Policy(loss_cap_usd=ns.loss_cap_usd, timebox_days=ns.timebox_days,
+                  min_gross_margin=ns.min_gross_margin)
+
+
 def main(argv: list[str]) -> int:
-    if len(argv) != 2:
-        print("usage: python -m src.services.uat_governor <dossier.json>", file=sys.stderr)
-        return 2
-    with open(argv[1], encoding="utf-8") as fh:
+    parser = argparse.ArgumentParser(prog="uat_governor", description=__doc__.splitlines()[0])
+    parser.add_argument("dossier")
+    add_limit_options(parser)
+    ns = parser.parse_args(argv[1:])
+    with open(ns.dossier, encoding="utf-8") as fh:
         dossier = json.load(fh)
     try:
-        print(json.dumps(govern(dossier), indent=2))
+        print(json.dumps(govern(dossier, limits=limits_from(ns)), indent=2))
     except GovernorRefusal as exc:
         print(json.dumps({"refused": str(exc), "execution_authority": False}))
         return 1

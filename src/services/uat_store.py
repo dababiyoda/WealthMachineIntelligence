@@ -24,14 +24,14 @@ from __future__ import annotations
 
 import argparse
 import fcntl
-import hashlib
 import json
 import os
 import sys
 from dataclasses import asdict, is_dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
-from .journal import append_lines, cut_unfinished_line
+from .journal import GENESIS, append_lines, cut_unfinished_line
+from .journal import chain_hash as _event_hash
 from .kernel_contracts import collection_outcome, decision_record
 from .uat_lifecycle import GRADES, LifecycleLedger, LifecycleRefusal
 from .uat_missions import DECISIONS, ROSTER, ControlRecord, MissionRefusal
@@ -42,23 +42,15 @@ WRITE_OPS = ("register_agent", "open_mission", "transition", "claim", "save_arti
              "record_effect_result", "record_collection", "record_outcome",
              "open_venture", "lifecycle_transition", "set_posture", "retire_venture")
 READ_OPS = ("status", "route", "tier", "slot_review", "contribution_plan", "kernel_records")
-# Judged against a review date: the moment is fixed in the event so a replay agrees.
-_TIMED_OPS = ("open_venture", "lifecycle_transition", "set_posture", "retire_venture")
+# Judged against, or recording, a moment. The ledger's clock sets it, and the event keeps it so a
+# replay agrees: a caller who could name the time could bring expired evidence back to life.
+_CLOCKED = {"open_venture": "at", "lifecycle_transition": "at", "set_posture": "at",
+            "retire_venture": "at", "record_outcome": "at", "authorize_effect": "now"}
+CLOCK_SKEW = timedelta(minutes=5)
 REFUSALS = (MissionRefusal, SwarmRefusal, LifecycleRefusal)
 
 
-GENESIS = "0" * 64
-
-
-def _event_hash(event: dict) -> str:
-    """sha256 over the canonical event without its own hash: links every line to the one before."""
-    body = {k: v for k, v in event.items() if k != "hash"}
-    return hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
-
-
-def _dt(value: str | None) -> datetime:
-    if value is None:
-        return datetime.now(timezone.utc)
+def _dt(value: str) -> datetime:
     dt = datetime.fromisoformat(value)
     return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
@@ -76,14 +68,16 @@ def _plain(obj):
 
 
 class UATStore:
-    def __init__(self, path: str) -> None:
+    def __init__(self, path: str, clock=None) -> None:
         self.path = path
+        self.now = clock or (lambda: datetime.now(timezone.utc))
         self.record = ControlRecord()
         self.swarm = SwarmLedger()
         self.lifecycle = LifecycleLedger()   # no Kernel approval check wired: gates >= 7 refuse
         self.head = GENESIS
         self._replaying = True
         self._offset = 0
+        self._last_at = None                 # when the newest event was written
         self._lost = ""                      # why this store may no longer write
         if os.path.exists(path):
             with open(path, "rb") as fh:
@@ -96,6 +90,7 @@ class UATStore:
                         if event.get("prev_hash") != self.head or event.get("hash") != _event_hash(event):
                             raise RuntimeError(f"ledger corrupt at line {n}: hash chain broken "
                                                "(edited, reordered or deleted event)")
+                        self._keep_time(event, f"ledger corrupt at line {n}")
                         self.head = event["hash"]
                         try:
                             self._apply(event["op"], event["args"])
@@ -123,9 +118,29 @@ class UATStore:
             event = json.loads(line)
             if event.get("prev_hash") != self.head or event.get("hash") != _event_hash(event):
                 raise RuntimeError("ledger hash chain broken by a concurrent writer; reopen the store")
+            self._keep_time(event, "ledger written out of order")
             self._apply(event["op"], event["args"])
             self.head = event["hash"]
         self._offset += len(tail)
+
+    # -- time -----------------------------------------------------------------
+    def _keep_time(self, event: dict, problem: str) -> None:
+        """Events are written in order. One dated well before its predecessor was held back,
+        forged, or stamped by a broken clock."""
+        at = _dt(event["at"])
+        if self._last_at and at < self._last_at - CLOCK_SKEW:
+            raise RuntimeError(f"{problem}: time runs backwards, {event['at']} after "
+                               f"{self._last_at.isoformat()}")
+        self._last_at = max(at, self._last_at or at)
+
+    def _stamped(self, op: str, args: dict, moment: datetime) -> dict:
+        key = _CLOCKED.get(op)
+        if key is None:
+            return args
+        given = args.get(key)
+        if given is not None and abs(_dt(given) - moment) > CLOCK_SKEW:
+            raise MissionRefusal(f"the ledger keeps the time: {key}={given} is not now; leave it out")
+        return dict(args, **{key: moment.isoformat()})
 
     # -- dispatch -------------------------------------------------------------
     def _apply(self, op: str, a: dict):
@@ -155,14 +170,14 @@ class UATStore:
             return r.decide(a["mission_id"], a["verb"], a["by"], a["rationale"])
         if op == "authorize_effect":
             return r.authorize_effect(a["mission_id"], a["action"],
-                                      amount_usd=float(a.get("amount_usd", 0)), now=_dt(a.get("now")))
+                                      amount_usd=float(a.get("amount_usd", 0)), now=_dt(a["now"]))
         if op == "record_effect_result":
             return r.record_effect_result(a["mission_id"], a["action"], a["status"])
         if op == "record_collection":
             return r.record_collection(a["mission_id"], float(a["amount_usd"]),
                                        a.get("evidence_ref", ""), synthetic=bool(a["synthetic"]))
         if op == "record_outcome":
-            a = dict(a, at=_dt(a.get("at")))
+            a = dict(a, at=_dt(a["at"]))
             return s.record(WorkAcceptance(**a))
         if op == "open_venture":
             return self.lifecycle.open(a["venture_id"], a["source"], self._known(a["by"]), _dt(a["at"]))
@@ -226,7 +241,7 @@ class UATStore:
         return {"decisions": decisions, "outcomes": outcomes}
 
     def _read(self, op: str, a: dict):
-        now = _dt(a.get("now"))
+        now = _dt(a["now"]) if a.get("now") else self.now()
         if op == "status":
             return {"missions": {m.mission_id: {"state": m.state, "owner": m.owner,
                                                 "decision": m.decision, "synthetic": m.synthetic}
@@ -254,8 +269,6 @@ class UATStore:
             raise ValueError(f"unknown op {op!r}; write ops {WRITE_OPS}, read ops {READ_OPS}")
         if os.getenv("UAT_SWARM_PAUSED", "").strip() not in ("", "0", "false"):
             raise MissionRefusal("UAT_SWARM_PAUSED is set; the ledger accepts no writes")
-        if op in _TIMED_OPS and not args.get("at"):
-            args = dict(args, at=datetime.now(timezone.utc).isoformat())
         os.makedirs(os.path.dirname(os.path.abspath(self.path)), exist_ok=True)
         with open(self.path, "ab", buffering=0) as fh:
             fcntl.flock(fh, fcntl.LOCK_EX)
@@ -263,9 +276,12 @@ class UATStore:
                 if self._lost:
                     raise RuntimeError(f"an earlier write failed ({self._lost}); reopen the store")
                 self._catch_up()                     # another writer may have appended
+                moment = self.now()
+                self._keep_time({"at": moment.isoformat()}, "this machine's clock is behind the ledger")
+                args = self._stamped(op, args, moment)
                 result = self._apply(op, args)       # refuses before anything is written
-                event = {"op": op, "args": _plain(args),
-                         "at": datetime.now(timezone.utc).isoformat(), "prev_hash": self.head}
+                event = {"op": op, "args": _plain(args), "at": moment.isoformat(),
+                         "prev_hash": self.head}
                 event["hash"] = _event_hash(event)
                 try:
                     append_lines(fh, [json.dumps(event, sort_keys=True)])

@@ -19,7 +19,7 @@ import os
 import sys
 from datetime import datetime, timezone
 
-from src.services.uat_governor import govern
+from src.services.uat_governor import GovernorRefusal, add_limit_options, govern, limits_from
 from src.services.uat_missions import MissionRefusal
 from src.services.uat_store import UATStore
 
@@ -60,6 +60,8 @@ def _write_brief(run: str, gov: dict, full: list, out_dir: str) -> str:
                   "- Reasons:"] + [f"  - {r}" for r in d["reasons"]] + [""]
     lines += ["## Founder prerequisites (once, before any send or charge)", ""]
     lines += [f"- {p}" for p in gov.get("founder_prerequisites", [])] or ["- (none flagged)"]
+    lines += ["", "## Questions for counsel (none of these held an idea)", ""]
+    lines += [f"- {d['name']}: {q}" for d in gov["decisions"] for q in d["counsel_questions"]] or ["- (none)"]
     lines += ["", "## Human decision queue", ""]
     lines += [f"- [{q['type']}] {q['opportunity']}: {q['description']}"
               for q in gov["human_decision_queue"]] or ["- (empty)"]
@@ -69,10 +71,10 @@ def _write_brief(run: str, gov: dict, full: list, out_dir: str) -> str:
     return path
 
 
-def _ingest(store: UATStore, path: str, out_dir: str = "runs/uat") -> dict:
+def _ingest(store: UATStore, path: str, out_dir: str = "runs/uat", limits=None) -> dict:
     run, dossier, full = _load_handoff(path)
+    gov = govern(dossier, limits=limits)
     os.makedirs(out_dir, exist_ok=True)
-    gov = govern(dossier)
     with open(os.path.join(out_dir, f"{run}-dossier.json"), "w", encoding="utf-8") as fh:
         json.dump(dossier, fh, indent=2)
     with open(os.path.join(out_dir, f"{run}-governor.json"), "w", encoding="utf-8") as fh:
@@ -131,6 +133,7 @@ def main(argv: list[str] | None = None) -> int:
     i = sub.add_parser("ingest", help="dossier, workflow hand-off, or workflow output file")
     i.add_argument("dossier")
     i.add_argument("--out", default=os.getenv("UAT_OUT_DIR", "runs/uat"))
+    add_limit_options(i)
     ns = p.parse_args(argv)
 
     store = UATStore(ns.db)
@@ -146,7 +149,11 @@ def main(argv: list[str] | None = None) -> int:
                           "execution_authority": False}, indent=2))
         return 0
     if ns.cmd == "ingest":
-        print(json.dumps(_ingest(store, ns.dossier, ns.out), indent=2))
+        try:
+            print(json.dumps(_ingest(store, ns.dossier, ns.out, limits_from(ns)), indent=2))
+        except GovernorRefusal as exc:
+            print(json.dumps({"ok": False, "refused": str(exc)}))
+            return 2
         return 0
 
     from .model import ModelError, client_from_env

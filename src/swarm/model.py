@@ -35,7 +35,12 @@ WEB_SEARCH_COST_USD = 0.01           # per search request (estimate; verify on y
 
 
 class ModelError(RuntimeError):
-    """A stage could not produce a valid result (refusal, truncation, bad JSON)."""
+    """A stage could not produce a valid result (refusal, truncation, bad JSON).
+    `cost_usd` is what the failed attempt cost: a refusal is billed like an answer."""
+
+    def __init__(self, message: str, cost_usd: float = 0.0) -> None:
+        super().__init__(message)
+        self.cost_usd = cost_usd
 
 
 @dataclass
@@ -172,13 +177,17 @@ class ClaudeClient:
         messages: list = [{"role": "user", "content": task}]
         cost, usage, retrieved = 0.0, {}, []
         for _ in range(6):                                # bounded pause_turn continuation
-            with self.client.beta.messages.stream(
-                model=self.model, max_tokens=64000, system=system, messages=messages,
-                tools=tools, betas=["server-side-fallback-2026-07-01"], fallbacks="default",
-                output_config={"effort": self.effort,
-                               "format": {"type": "json_schema", "schema": schema}},
-            ) as stream:
-                response = stream.get_final_message()
+            try:
+                with self.client.beta.messages.stream(
+                    model=self.model, max_tokens=64000, system=system, messages=messages,
+                    tools=tools, betas=["server-side-fallback-2026-07-01"], fallbacks="default",
+                    output_config={"effort": self.effort,
+                                   "format": {"type": "json_schema", "schema": schema}},
+                ) as stream:
+                    response = stream.get_final_message()
+            except Exception as exc:
+                exc.cost_usd = cost                       # earlier turns of this call were billed
+                raise
             cost += self._cost(response)
             usage = response.usage.to_dict() if hasattr(response.usage, "to_dict") else {}
             retrieved += _retrieved_urls(response.content)
@@ -187,20 +196,20 @@ class ClaudeClient:
                 continue
             if response.stop_reason == "refusal":
                 category = getattr(response.stop_details, "category", None)
-                raise ModelError(f"model declined (category={category})")
+                raise ModelError(f"model declined (category={category})", cost)
             if response.stop_reason == "max_tokens":
-                raise ModelError("output truncated at max_tokens")
+                raise ModelError("output truncated at max_tokens", cost)
             text = next((b.text for b in reversed(response.content) if b.type == "text"), "")
             try:
                 data = _read_answer(text)
             except ValueError as exc:
-                raise ModelError(f"invalid JSON from model: {exc}") from exc
+                raise ModelError(f"invalid JSON from model: {exc}", cost) from exc
             # A citation stands only if its URL was in the task or in a search
             # result this call actually retrieved; invented sources are dropped
             # so the governor's two-source rule cannot be met by fabrication.
             return Completion(drop_unseen(data, urls_in("\n".join([task, *retrieved]))),
                               cost, response.model, usage)
-        raise ModelError("too many pause_turn continuations")
+        raise ModelError("too many pause_turn continuations", cost)
 
     def _cost(self, response) -> float:
         p_in, p_out = PRICES.get(response.model, PRICES["claude-opus-5-5"])

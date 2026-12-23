@@ -48,7 +48,7 @@ Lineage semantics (read before mixing lineages):
 from __future__ import annotations
 
 import time
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from typing import Callable
 
 from .model import ClaudeClient, Completion, LocalClient, ModelClient, ModelError
@@ -172,7 +172,7 @@ class FailoverClient:
     def complete(self, system: str, task: str, schema: dict, web: bool) -> Completion:
         attempts: list[Attempt] = []
         self.last = _Last(attempts)
-        errors = []
+        errors, wasted = [], 0.0                            # what the attempts that failed cost
         for i, (client, breaker) in enumerate(zip(self.clients, self.breakers)):
             now = self._clock()
             if breaker.state(now) == "open":
@@ -184,6 +184,7 @@ class FailoverClient:
                 completion = client.complete(system, task, schema, web)
             except Exception as exc:                       # classified below
                 spent = time.perf_counter() - start
+                wasted += getattr(exc, "cost_usd", 0.0)
                 if is_unavailable(exc):
                     breaker.failure(self._clock())
                     attempts.append(Attempt(i, client.lineage, "unavailable", str(exc)[:200], spent))
@@ -196,16 +197,17 @@ class FailoverClient:
                     continue
                 if isinstance(exc, ModelError):
                     breaker.success()
+                    exc.cost_usd = wasted
                 raise
             breaker.success()
             self.last_served = client
             self.served_counts[i] += 1
             attempts.append(Attempt(i, client.lineage, "served", "", time.perf_counter() - start))
-            return completion
+            return replace(completion, cost_usd=completion.cost_usd + wasted) if wasted else completion
         if any(a.outcome == "invalid" for a in attempts) and not any(
                 a.outcome in ("unavailable", "skipped_open") for a in attempts):
-            raise ModelError(f"every model client returned invalid output: {'; '.join(errors)}")
-        raise ModelError(f"all model clients unavailable: {'; '.join(errors)}")
+            raise ModelError(f"every model client returned invalid output: {'; '.join(errors)}", wasted)
+        raise ModelError(f"all model clients unavailable: {'; '.join(errors)}", wasted)
 
     def health(self) -> list[dict]:
         now = self._clock()

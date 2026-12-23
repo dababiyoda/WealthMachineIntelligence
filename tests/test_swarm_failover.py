@@ -162,3 +162,18 @@ def test_all_unavailable_blocks_missions_not_the_process(tmp_path):
     assert len(out["blocked"]) == 3 and all("unavailable" in b["reason"] for b in out["blocked"])
     assert {m.state for m in store.record.missions.values()} == {"BLOCKED"}
     assert out["kept_ideas"] == 3                         # nothing scouted is dropped
+
+
+@pytest.mark.uat_eval("EVAL-BUDGET-001")
+def test_the_chain_reports_what_every_failed_attempt_cost():
+    def billed(message, cost):
+        def respond(system, task):
+            raise ModelError(message, cost)
+        return ScriptedClient("local", respond)
+    dear, cheap = billed("overloaded", .5), billed("model declined (category=None)", .25)
+    served = FailoverClient([dear, ScriptedClient("local", ok({"x": 1}), cost_usd=.1)])
+    assert served.complete("s", "t", {}, False).cost_usd == pytest.approx(.6)
+    for chain, lost in ((FailoverClient([dear, cheap]), .75), (FailoverClient([dear, dear]), 1.0)):
+        with pytest.raises(ModelError) as failed:
+            chain.complete("s", "t", {}, False)
+        assert failed.value.cost_usd == pytest.approx(lost)

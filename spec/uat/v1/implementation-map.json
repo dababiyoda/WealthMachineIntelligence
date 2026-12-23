@@ -61,7 +61,7 @@
         "tests/test_uat_lifecycle.py::test_borrowed_stale_or_malformed_evidence_is_refused",
         "tests/test_uat_lifecycle.py::test_the_verifier_is_someone_else_and_later_from_another_lineage"
       ],
-      "gap": "Review dates, scope and verifier independence are enforced, but the caller supplies the time they are checked against. Contradictions are not tracked as records."
+      "gap": "Review dates, scope and verifier independence are enforced, and the ledger's own clock decides what is current. Contradictions are not tracked as records."
     },
     "C-MEM-001": {
       "status": "partial",
@@ -207,7 +207,8 @@
         "tests/test_uat_lifecycle.py::test_cited_sources_form_an_opportunity_and_nothing_more",
         "tests/test_swarm_claude_client.py::test_citations_must_come_from_retrieved_search_results",
         "tests/test_swarm_local_client.py::test_unseen_sources_are_dropped_not_trusted",
-        "tests/test_uat_sources.py::test_part_of_a_seen_address_is_not_a_seen_address"
+        "tests/test_uat_sources.py::test_part_of_a_seen_address_is_not_a_seen_address",
+        "tests/test_uat_lifecycle.py::test_nobody_can_revive_expired_evidence_by_naming_an_earlier_time"
       ],
       "gap": "Whether a cited page truly says what is claimed is not checked."
     },
@@ -245,7 +246,11 @@
       "status": "partial",
       "tests": [
         "tests/test_swarm_runtime.py::test_budget_stops_cycle",
-        "tests/test_swarm_local_client.py::test_call_ceiling_bounds_free_inference"
+        "tests/test_swarm_local_client.py::test_call_ceiling_bounds_free_inference",
+        "tests/test_swarm_claude_client.py::test_a_connection_lost_between_turns_reports_the_turns_already_billed",
+        "tests/test_swarm_claude_client.py::test_an_answer_we_cannot_use_still_reports_what_it_cost",
+        "tests/test_swarm_failover.py::test_the_chain_reports_what_every_failed_attempt_cost",
+        "tests/test_swarm_runtime.py::test_calls_that_fail_count_against_the_budget"
       ],
       "gap": "Racing several processes against one budget is not tested."
     },
@@ -268,7 +273,9 @@
       "tests": [
         "tests/test_uat_conformance.py::test_edited_ledger_line_is_detected",
         "tests/test_uat_conformance.py::test_deleted_or_reordered_events_are_detected",
-        "tests/test_uat_conformance.py::test_two_writers_keep_one_chain"
+        "tests/test_uat_conformance.py::test_two_writers_keep_one_chain",
+        "tests/test_uat_store.py::test_an_event_dated_before_its_predecessor_is_detected",
+        "tests/test_uat_store.py::test_nothing_is_recorded_while_the_clock_is_behind_the_ledger"
       ],
       "gap": "Truncating the newest events is not detected, and no independent copy exists."
     },

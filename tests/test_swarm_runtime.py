@@ -315,3 +315,48 @@ def test_rerunning_an_idea_never_clears_a_hold_for_counsel(tmp_path):
                                         "by": "external:counsel", "reason": "licence confirmed"})
     clean.run_cycle("h3", "f")
     assert clean.store.lifecycle.ventures["audit-prep-kits"].state == "opportunity"
+
+
+@pytest.mark.uat_eval("EVAL-BUDGET-001")
+def test_calls_that_fail_count_against_the_budget(tmp_path):
+    """A model that is billed and then refuses cannot be asked forever."""
+    def refuses(system, task):
+        if "ROLE: Prometheus" in system:
+            return script()(system, task)
+        raise ModelError("model declined (category=None)", 2.0)
+    _, rt = _runtime(tmp_path, [ScriptedClient("claude", refuses)], cycle_budget_usd=4.0)
+    out = rt.run_cycle("c-billed", "f")
+    assert out["spent_usd"] == 4.0 and "budget" in out["stopped"]
+    assert len(out["blocked"]) == 2                              # the third idea was never paid for
+
+
+def test_outreach_is_drafted_only_for_an_offer_that_passed(tmp_path):
+    """No draft exists for a killed idea or one counsel must look at, and none is queued."""
+    def respond(system, task):
+        data = script(dead=("Dead Idea",))(system, task)
+        if "ROLE: Aegis" in system and "Offer:" in task and "Grant Briefs" in task:
+            return {"flags": [{"issue": "licence unclear", "requires_counsel": True, "blocking": True,
+                               "scope": "venture", "source_url": ""}], "notes": ""}
+        return data
+    client = ScriptedClient("claude", respond)
+    store, rt = _runtime(tmp_path, [client])
+    out = rt.run_cycle("c-draft", "f")
+    decided = {m: store.record.missions[m].decision for m in out["missions"]}
+    assert decided == {"c-draft:audit-prep-kits": "VALIDATE", "c-draft:dead-idea": "KILL",
+                       "c-draft:grant-briefs": "PARK"}
+    assert client.calls.count("Concord") == 1
+    queue = open(out["brief_path"]).read().split("## Human decision queue")[1].split("##")[0]
+    assert "[contact] c-draft:audit-prep-kits" in queue and "[contact] c-draft:grant-briefs" not in queue
+
+
+def test_a_question_for_counsel_reaches_the_brief_even_when_it_holds_nothing(tmp_path):
+    def respond(system, task):
+        if "ROLE: Aegis" in system and "Offer:" in task:
+            return {"flags": [{"issue": "check the disclosure wording", "requires_counsel": True,
+                               "blocking": False, "scope": "venture", "source_url": ""}], "notes": ""}
+        return script()(system, task)
+    store, rt = _runtime(tmp_path, [ScriptedClient("claude", respond)], max_opportunities=1)
+    out = rt.run_cycle("c-counsel", "f")
+    assert store.record.missions["c-counsel:audit-prep-kits"].decision == "VALIDATE"
+    asked = open(out["brief_path"]).read().split("## Questions for counsel")[1].split("##")[0]
+    assert "check the disclosure wording" in asked

@@ -1,5 +1,15 @@
-"""An append-only file's unfinished last line: set it aside, never guess at it."""
+"""Append-only files: how lines are linked, written, and set aside when a crash cut one short."""
+import hashlib
+import json
 import os
+
+GENESIS = "0" * 64
+
+
+def chain_hash(event: dict) -> str:
+    """sha256 over the canonical event without its own hash: links every line to the one before."""
+    body = {k: v for k, v in event.items() if k != "hash"}
+    return hashlib.sha256(json.dumps(body, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
 
 
 def cut_unfinished_line(path: str, start: int = 0) -> None:

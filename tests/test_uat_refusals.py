@@ -41,7 +41,9 @@ def test_malformed_numbers_and_non_institution_blockers():
 
 
 def test_governor_cli(tmp_path, capsys):
-    assert uat_governor.main(["prog"]) == 2
+    with pytest.raises(SystemExit) as usage:
+        uat_governor.main(["prog"])
+    assert usage.value.code == 2
     good = tmp_path / "d.json"
     good.write_text(json.dumps({"opportunities": [OPP]}))
     assert uat_governor.main(["prog", str(good)]) == 0
@@ -49,6 +51,11 @@ def test_governor_cli(tmp_path, capsys):
     bad.write_text(json.dumps({"policy": {"timebox_days": 0}, "opportunities": []}))
     assert uat_governor.main(["prog", str(bad)]) == 1
     assert '"refused"' in capsys.readouterr().out
+    # wider limits come from the operator's command line, never from the dossier
+    good.write_text(json.dumps({"policy": {"loss_cap_usd": 500}, "opportunities": [OPP]}))
+    assert uat_governor.main(["prog", str(good)]) == 1
+    assert "may not relax" in json.loads(capsys.readouterr().out)["refused"]
+    assert uat_governor.main(["prog", str(good), "--loss-cap-usd", "500"]) == 0
 
 
 # -- mission record --------------------------------------------------------------
@@ -170,7 +177,7 @@ def test_store_cli_refuses_without_writing(tmp_path, capsys):
 def test_every_store_op_round_trips_through_the_ledger(tmp_path):
     """Hand-offs, grants, effects, collections and reads all replay from disk."""
     path = str(tmp_path / "l.jsonl")
-    store = UATStore(path)
+    store = UATStore(path, clock=lambda: NOW)
     ex = store.execute
     for a in (("concord-grok", "Concord", "grok", "Alfonso"), ("veritas-claude", "Veritas", "claude", "UAT")):
         ex("register_agent", dict(zip(("agent_id", "slot", "lineage", "principal"), a)))
@@ -184,15 +191,14 @@ def test_every_store_op_round_trips_through_the_ledger(tmp_path):
                    "from_bot": "Concord", "to_bot": "Daedalus", "outcome": "o",
                    "requested_action": "build", "acceptance_criterion": "c"})
     ex("respond_handoff", {"mission_id": m, "bot": "Daedalus", "accept": False, "reason": "no price"})
-    ex("authorize_effect", {"mission_id": m, "action": "draft", "now": NOW.isoformat()})
+    ex("authorize_effect", {"mission_id": m, "action": "draft"})
     with pytest.raises(MissionRefusal, match="absent permission"):
-        ex("authorize_effect", {"mission_id": m, "action": "send", "now": NOW.isoformat()})
+        ex("authorize_effect", {"mission_id": m, "action": "send"})
     ex("record_effect_result", {"mission_id": m, "action": "draft", "status": "confirmed"})
     ex("record_collection", {"mission_id": m, "amount_usd": 25, "evidence_ref": "stripe:test",
                              "synthetic": True})
     ex("record_outcome", {"agent_id": "concord-grok", "mission_id": m, "stage": "offer",
-                          "accepted": True, "grade": "independent", "reviewer_id": "veritas-claude",
-                          "at": NOW.isoformat()})
+                          "accepted": True, "grade": "independent", "reviewer_id": "veritas-claude"})
     reread = UATStore(path)                                    # everything replays from disk
     assert reread.record.missions[m].spent_usd == 0
     now = {"now": NOW.isoformat()}

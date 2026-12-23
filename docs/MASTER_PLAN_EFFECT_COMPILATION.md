@@ -110,7 +110,7 @@ The eight roles run as agents in one Claude Code workflow, [`.claude/workflows/u
 | Govern | `uat_governor.py` (no model judgment) | KILL / REWORK / HOLD_FOR_COUNSEL / GO, ranked by projected SBM per dollar of worst-case loss, plus the human decision queue |
 | Team Loop | Whole team | Decision brief: ranked GOs, decision queue, 30-day backcast, weekly SMART goal per role traced to the SBM, contribution ledger, next scouting focus |
 
-To run it in Claude Code, say "run the uat-income-loop workflow" with optional args: `{focus, network, loss_cap_usd, timebox_days, min_gross_margin, max_opportunities, out_dir, run_label}`. The richer `network` is (who you know, where they work, what they can see), the stronger the wedges. Outputs go to `runs/uat/` (git-ignored, because drafts may name real people).
+To run it in Claude Code, say "run the uat-income-loop workflow" with optional args: `{focus, network, loss_cap_usd, timebox_days, min_gross_margin, max_opportunities, out_dir, run_label}`. The richer `network` is (who you know, where they work, what they can see), the stronger the wedges. Outputs go to `runs/uat/` (git-ignored, because drafts may name real people). A dossier can only tighten the limits: when a run used wider ones, repeat them on the command line, for example `python -m src.swarm ingest <file> --loss-cap-usd 300`, or the ingest is refused.
 
 Authority envelope for every agent: research and drafts only. Agents never send, post, contact, purchase, sign or spend. Every real-world step comes back as a queued action requiring approval, and the governor hardcodes `execution_authority: false`.
 

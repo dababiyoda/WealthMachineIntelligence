@@ -6,6 +6,7 @@ import pytest
 from src.services.kernel_contracts import packet_id
 from src.services.uat_lifecycle import (FOUNDER_GATE, GATE_FLOOR, GRADES, LifecycleLedger,
                                         LifecycleRefusal, machine)
+from src.services.uat_missions import MissionRefusal
 from src.services.uat_store import UATStore
 from tests.test_uat_missions import NOW, _contract
 
@@ -19,7 +20,7 @@ def ref(state, grade, **kw):
 
 @pytest.fixture
 def store(tmp_path):
-    s = UATStore(str(tmp_path / "l.jsonl"))
+    s = UATStore(str(tmp_path / "l.jsonl"), clock=lambda: NOW)
     for agent, slot, lineage in (("logos-a", "Logos", "a"), ("veritas-a", "Veritas", "a"),
                                  ("veritas-b", "Veritas", "b")):
         s.execute("register_agent", {"agent_id": agent, "slot": slot, "lineage": lineage})
@@ -30,7 +31,7 @@ def store(tmp_path):
 def move(s, state, grade, requester="logos-a", verifier="veritas-b", refs=None, **kw):
     return s.execute("lifecycle_transition", {
         "venture_id": V, "to_state": state, "requester": requester, "verifier": verifier,
-        "at": NOW.isoformat(), "evidence_refs": [ref(state, grade)] if refs is None else refs, **kw})
+        "evidence_refs": [ref(state, grade)] if refs is None else refs, **kw})
 
 
 def mission(s, mid="M", **kw):
@@ -80,6 +81,19 @@ def test_an_unsupported_assertion_opens_no_gate(store):
 def test_borrowed_stale_or_malformed_evidence_is_refused(store, change, why):
     with pytest.raises(LifecycleRefusal, match=why):
         move(store, "opportunity", "E1", refs=[ref("opportunity", "E1", **change)])
+
+
+@pytest.mark.uat_eval("EVAL-EVID-001")
+def test_nobody_can_revive_expired_evidence_by_naming_an_earlier_time(store):
+    expired = [ref("opportunity", "E1", review_at=(NOW - timedelta(days=200)).isoformat())]
+    with pytest.raises(LifecycleRefusal, match="past its review date"):
+        move(store, "opportunity", "E1", refs=expired)
+    for when in (NOW - timedelta(days=365), NOW - timedelta(hours=1), NOW + timedelta(hours=1)):
+        with pytest.raises(MissionRefusal, match="the ledger keeps the time"):
+            move(store, "opportunity", "E1", refs=expired, at=when.isoformat())
+    # a caller on the same clock may state the time; what is recorded is still the ledger's
+    move(store, "opportunity", "E1", at=(NOW - timedelta(seconds=20)).isoformat())
+    assert store.lifecycle.ventures[V].history[-1]["at"] == NOW.isoformat()
 
 
 @pytest.mark.uat_eval("EVAL-GOV-001")

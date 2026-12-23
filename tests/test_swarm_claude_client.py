@@ -75,3 +75,31 @@ def test_citations_must_come_from_retrieved_search_results():
     out = ClaudeClient(client=FakeSDK([resp])).complete("s", "task", {}, web=True).data
     assert [e["url"] for e in out["demand_evidence"]] == ["https://real.example.org/a"]
     assert out["source_url"] == ""
+
+
+ONE = 1000 * 4 / 1e6 + 500 * 20 / 1e6 + 0.02                 # what one response in these tests costs
+
+
+@pytest.mark.uat_eval("EVAL-BUDGET-001")
+@pytest.mark.parametrize("responses, paid", [
+    ([_resp("refusal")], 1), ([_resp("max_tokens")], 1), ([_resp("end_turn", text="not json")], 1),
+    ([_resp("pause_turn", text=""), _resp("refusal")], 2), ([_resp("pause_turn", text="")] * 6, 6)])
+def test_an_answer_we_cannot_use_still_reports_what_it_cost(responses, paid):
+    with pytest.raises(ModelError) as failed:
+        ClaudeClient(client=FakeSDK(responses)).complete("s", "t", {}, web=True)
+    assert failed.value.cost_usd == pytest.approx(paid * ONE)
+
+
+@pytest.mark.uat_eval("EVAL-BUDGET-001")
+def test_a_connection_lost_between_turns_reports_the_turns_already_billed():
+    sdk = FakeSDK([_resp("pause_turn", text="")])
+    first = sdk._stream
+
+    def stream(**kw):
+        if sdk.requests:
+            raise ConnectionError("reset by peer")
+        return first(**kw)
+    sdk.beta.messages.stream = stream
+    with pytest.raises(ConnectionError) as failed:
+        ClaudeClient(client=sdk).complete("s", "t", {}, web=True)
+    assert failed.value.cost_usd == pytest.approx(ONE)

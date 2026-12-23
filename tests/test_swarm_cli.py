@@ -73,6 +73,21 @@ def test_ingest_command_writes_brief_with_offer_and_queue(tmp_path, capsys):
     assert out["kept_ideas"] == 2                               # every idea has a disposition
 
 
+def test_ingest_takes_wider_limits_from_the_operator_and_never_from_the_file(tmp_path, capsys):
+    wf = tmp_path / "wide-dossier.json"
+    wf.write_text(json.dumps({"policy": {"loss_cap_usd": 400}, "opportunities": [
+        {"name": "x", "network_edge": False, "evidence": SRC, "red_team": REVIEWED,
+         "offer": {"title": "Kit", "price_usd": 500, "unit_cost_usd": 50, "delivery_days": 7},
+         "finance": {"max_loss_usd": 300, "expected_paid_commitments_14d": 1},
+         "legal": {"flags": []}, "actions": []}]}))
+    args = ("--db", str(tmp_path / "l.jsonl"), "ingest", str(wf), "--out", str(tmp_path / "out"))
+    code, out = _main(capsys, *args)
+    assert code == 2 and out["ok"] is False and "may not relax" in out["refused"]
+    assert not (tmp_path / "l.jsonl").exists() and not (tmp_path / "out").exists()     # nothing recorded
+    code, out = _main(capsys, *args, "--loss-cap-usd", "400")
+    assert code == 0 and out["ingested"] == [{"mission_id": "wide:x", "decision": "VALIDATE"}]
+
+
 # -- model route guards -----------------------------------------------------------
 
 @pytest.mark.parametrize("kwargs,match", [
