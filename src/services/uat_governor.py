@@ -16,6 +16,7 @@ agents produce, with rules fixed in advance
     institution-scope prerequisite        -> listed once for Alfonso, not a
                                              per-venture hold (e.g. business
                                              licence, CAN-SPAM sender identity)
+    claim a desk test already refuted     -> REWORK
     otherwise                             -> GO (to Alfonso's decision queue)
 
 Single Bottleneck Metric: verified net cash collected from paying customers
@@ -39,6 +40,7 @@ from datetime import datetime, timezone
 SBM = ("verified net cash collected from paying customers of "
        "network-sourced offers, trailing 30 days")
 
+from src.services.desk_evidence import refuted as refuted_claims
 from src.services.kernel_contracts import governor_assessment
 from src.services.uat_policy import ACTION_CLASS, GRANTED_ACTIONS, Policy
 
@@ -101,6 +103,9 @@ def assess(opp: dict, policy: Policy) -> dict:
     delivery = _num(opp, "offer", "delivery_days", default=float("inf"))
     if delivery > policy.timebox_days:
         rework.append(f"first delivery {delivery:g}d exceeds {policy.timebox_days}d time box")
+
+    offer = opp.get("offer") if isinstance(opp.get("offer"), dict) else {}
+    rework += refuted_claims(opp.get("name"), opp.get("thesis"), *(v for v in offer.values() if isinstance(v, str)))
 
     prerequisites = []
     for flag in opp.get("legal", {}).get("flags", []):

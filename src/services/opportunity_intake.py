@@ -27,6 +27,7 @@ from uuid import uuid4
 
 from src.network_my_networth.system import NetworkWealthEngine
 from src.services.adversarial import build_cases, severe_unresolved
+from src.services.desk_evidence import cap_assessment
 from src.services.venture_protocol import (
     FINANCE_EDUCATION_FLAG,
     LEGAL_RISK_FLAGS,
@@ -183,6 +184,8 @@ class OpportunityIntakeService:
             reasons.append(
                 f"severe unresolved adversarial case(s) cap the verdict: {severe}"
             )
+        go_no_go, known = cap_assessment(packet, go_no_go)
+        reasons += known
         for case in cases:
             if case["stance"] == "against" and case["severity"] != "low":
                 reasons.append(f"[{case['case']}] {case['argument']}")
