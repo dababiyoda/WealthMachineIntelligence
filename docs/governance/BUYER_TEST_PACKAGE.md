@@ -92,7 +92,7 @@ python -m src.services.buyer_test template > runs/buyer-test.json
 python -m src.services.buyer_test score runs/buyer-test.json
 ```
 
-Fill in one entry per firm, using a code rather than its name. `runs/` never goes to git. The program refuses to score without the authorization reference. Once the rule ends the test it prints a record of counts only, with no firm, person or note.
+Fill in one entry per firm, using a code rather than its name. Write `held_at` as local date and time (`2027-01-08T14:30`) and keep the entries in the order held; the program refuses a changed order, a firm listed twice, or an answered conversation marked as not completed. It cannot notice an entry deleted from the file, so a dropped conversation must be reported by hand. `runs/` never goes to git. The program refuses to score without the authorization reference. Once the rule ends the test it prints a record of counts only, with no firm, person or note.
 
 ## Afterwards
 

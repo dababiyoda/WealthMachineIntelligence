@@ -28,7 +28,6 @@ from __future__ import annotations
 import hashlib
 import json
 import os
-import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
@@ -38,7 +37,7 @@ from src.services.uat_missions import TRANSITIONS
 from src.services.uat_policy import Policy
 from src.services.uat_store import UATStore
 
-from .capabilities import CapabilityRegistry
+from .capabilities import CapabilityRegistry, slugify
 from .feedback import Knowledge, consume_returns
 from .model import ModelClient, ModelError
 from .railscout import handoff
@@ -73,8 +72,7 @@ def _lineages(client) -> tuple:
     return tuple(getattr(client, "lineages", None) or (client.lineage,))
 
 
-def _slug(text: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "-", str(text).lower()).strip("-")[:60] or "unnamed"
+_slug = slugify
 
 
 def _read_json(path: str) -> dict:
@@ -162,17 +160,17 @@ class SwarmRuntime:
                 suppressed.append((opp, prior))
             else:
                 opportunities.append(opp)
-        # Written last. Without it an earlier process died somewhere in this run: its decided
-        # missions are read back from the answers already paid for and whatever it left out is done.
+        # Written last, with the result. A finished run answers from it. Otherwise decided missions
+        # are read back from the answers already paid for, and whatever is left is done.
         complete = os.path.join(self.config.out_dir, f"{_slug(run_id)}-complete.json")
-        finished_before = os.path.exists(complete)
+        todo = {f"{run_id}:{_slug(o['name'])}": o for o in reversed(opportunities[: self.config.max_opportunities])}
+        if os.path.exists(complete) and all(m in self.store.record.missions for m in todo):
+            return {**_read_json(complete), "spent_usd": 0.0, "railscout_feedback": feedback}
         results, blocked, stopped = [], [], None
-        for opp in opportunities[: self.config.max_opportunities]:
-            mission_id = f"{run_id}:{_slug(opp['name'])}"
+        for mission_id, opp in reversed(todo.items()):   # one mission per name, the first one wins
             existing = self.store.record.missions.get(mission_id)
-            if existing is not None and (existing.state == "BLOCKED" or existing.decision and (
-                    finished_before or not self._saved_verdict(mission_id)
-                    or not os.path.exists(self._paid_path(mission_id)))):
+            if existing is not None and (existing.state == "BLOCKED" or existing.decision and not (
+                    self._saved_verdict(mission_id) and os.path.exists(self._paid_path(mission_id)))):
                 continue                                 # resume: already decided or blocked
             try:
                 results.append(self._mission(mission_id, opp, focus, now))
@@ -186,15 +184,13 @@ class SwarmRuntime:
 
         rehearsals = self._rehearse(results, now)
         any_go = any(r["decision"] == GO for r in results)
-        if scout_agent:
+        if scout_agent and not any(o.mission_id == f"{run_id}:scout" for o in self.store.swarm.outcomes):
             self._outcome(scout_agent, f"{run_id}:scout", "scout", any_go, scout_cost, now)
         kept = self._keep_ideas(run_id, opportunities, results, blocked, stopped, now, suppressed)
         knowledge.remember_rejections(kept["kept"])
         knowledge.mark_seeds_used([o["lineage"]["refinement_id"] for o in seeds], run_id)
         brief = self._write_brief(run_id, focus, results, blocked, stopped, kept)
-        if not stopped:
-            _write_json(complete, {"run_id": run_id, "at": now.isoformat()})
-        return {"run_id": run_id, "missions": [r["mission_id"] for r in results],
+        out = {"run_id": run_id, "missions": [r["mission_id"] for r in results],
                 "ranked_go": [r["mission_id"] for r in
                               sorted((r for r in results if r["decision"] == GO),
                                      key=lambda r: r["leverage"], reverse=True)],
@@ -205,6 +201,9 @@ class SwarmRuntime:
                 "seeded": [f"{run_id}:{_slug(o['name'])}" for o in seeds],
                 "suppressed": [_slug(o["name"]) for o, _ in suppressed],
                 "railscout_feedback": feedback, "execution_authority": False}
+        if not stopped:
+            _write_json(complete, out)
+        return out
 
     def _seeds(self, run_id: str, knowledge: Knowledge) -> list[dict]:
         """RailScout's strengthened ideas for this run, fixed at first start so a resume reuses them."""
@@ -233,9 +232,11 @@ class SwarmRuntime:
             rid = f"rehearsal:{r['mission_id']}"
             earlier = self.store.record.missions.get(rid)
             if earlier is not None:
-                if earlier.state in ("PROPOSED", "SCOPED", "AUTHORIZED", "READY", "RUNNING", "REVIEW"):
-                    done.append({"mission_id": r["mission_id"], "rehearsal_id": rid,
-                                 "interrupted": earlier.state})      # said, not silently skipped
+                out = _read_json(os.path.join(self.config.out_dir, "rehearsals", slugify(rid), "rehearsal.json"))
+                done.append({"mission_id": r["mission_id"], "rehearsal_id": rid,
+                             **({"reconciled": out["reconciliation"]["matched"],
+                                 "reused_capabilities": out["reused_capabilities"]} if out
+                                else {"interrupted": earlier.state})})    # said, not silently skipped
                 continue
             try:
                 out = rehearse(self.store, r, config=RehearsalConfig(out_dir=self.config.out_dir),
@@ -294,14 +295,16 @@ class SwarmRuntime:
         path = os.path.join(self.config.out_dir, _slug(mission_id), "governor.json")
         if not os.path.exists(path):
             return None
-        with open(path, encoding="utf-8") as fh:
-            return json.load(fh)
+        verdict = _read_json(path)
+        return verdict if verdict.get("name") == mission_id else None
 
     def _scout(self, run_id: str, focus: str, now: datetime, knowledge: Knowledge | None = None):
         cache = os.path.join(self.config.out_dir, f"{_slug(run_id)}-scout.json")
         if os.path.exists(cache):
             with open(cache, encoding="utf-8") as fh:
-                return json.load(fh)["opportunities"], None, 0.0
+                data = json.load(fh)
+            served = data.get("served") or {}
+            return data["opportunities"], served.get("agent"), served.get("cost", 0.0)
         task = (f"FOCUS: {focus}\nCash cap: ${self.config.cash_cap_usd:.0f}. "
                 f"Time box to first paid delivery: {self.config.timebox_days} days.")
         if knowledge and knowledge.negative:
@@ -313,7 +316,7 @@ class SwarmRuntime:
             task += f"\nMechanisms retained from earlier cycles: {mech}"
 
         agent, data, cost = self._call("scout", run_id, task, now)
-        _write_json(cache, data)                         # all of it or none: a restart reads this
+        _write_json(cache, {**data, "served": {"agent": agent, "cost": cost}})   # all of it or none: a restart reads this
         return data["opportunities"], agent, cost
 
     def _mission(self, mission_id: str, opp: dict, focus: str, now: datetime) -> dict:
@@ -386,7 +389,7 @@ class SwarmRuntime:
                               "timebox_days": self.config.timebox_days,
                               "min_gross_margin": self.config.min_gross_margin},
                    "opportunities": [{
-                       "name": mission_id, "network_edge": False,
+                       "name": mission_id, "thesis": f"{opp['name']}. {opp.get('one_liner', '')}", "network_edge": False,
                        "packet_id": self._packet_id(mission_id, opp),
                        "evidence": opp.get("evidence", []) + analyst.get("demand_evidence", []),
                        "red_team": red, "offer": outputs.get("offer", {}),
@@ -448,9 +451,11 @@ class SwarmRuntime:
         elif verdict["decision"] == "KILL" and venture.state != "retired" and not self._reopened(venture, mission_id):
             self.store.execute("retire_venture", {"venture_id": vid, "by": "Hegemony",
                                                   "reason": why, "at": at})
-        elif verdict["decision"] == "HOLD_FOR_COUNSEL" and venture.posture == "active":
+        elif verdict["decision"] == "HOLD_FOR_COUNSEL" and venture.posture == "active" and not any(
+                h["event"] == "posture" and h["by"] == "Hegemony" and h["reason"] == f"{mission_id}: {why}"
+                for h in venture.history):               # one hold per mission: a release by a person stands
             self.store.execute("set_posture", {"venture_id": vid, "posture": "held",
-                                               "by": "Hegemony", "reason": why, "at": at})
+                                               "by": "Hegemony", "reason": f"{mission_id}: {why}", "at": at})
 
     def _reopened(self, venture, mission_id: str) -> bool:
         """The idea came back through a later mission, so this older verdict no longer retires it."""

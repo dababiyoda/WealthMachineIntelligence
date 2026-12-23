@@ -86,6 +86,8 @@ On import, the archive is checked first, then everything is staged in a temp dir
 
 ## What the runtime does about interruption and failover
 
+Rerunning a run that already finished returns its original result and leaves the founder's brief as it was. A legal hold that a person released stays released.
+
 1. **An interrupted mission is finished, not repaid.** Rerunning a run id reopens any mission that has no decision yet. Stages that were already answered come from `paid-stages.json` in the mission's folder, as long as the question put to the model is unchanged.
 2. **Work is credited to the model that answered.** In a mixed-lineage chain, each stage is recorded under the lineage that actually served it, and a review is not routed to a chain containing the producer's lineage.
 3. **Invented sources.** `LocalClient` drops any URL that was not in its input, and the paid client accepts only URLs from its own search results. Nobody yet opens the page to check that it says what is claimed. That remains a gap (`EVAL-EVID-001`).

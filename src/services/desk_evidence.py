@@ -40,12 +40,13 @@ def load(path: Path = PATH) -> tuple[tuple[dict, ...], str]:
 
 def refuted(*texts, path: Path = PATH) -> list[str]:
     """One reason per refuted claim that these texts repeat."""
-    text = re.sub(r"[\s_]+", " ", " ".join(str(t) for t in texts if t)).lower()
+    plain = lambda t: re.sub(r"[\s_-]+", " ", str(t)).lower()       # a slug says the same as its words
+    text = plain(" ".join(str(t) for t in texts if t))
     records, digest = load(path)
     return [f"desk test {r['id']} already refuted this claim: {r['finding']} "
             f"Reopen when: {r['reopen_when']} (registry {digest[:12]})"
             for r in records if r["status"] == "refuted"
-            and all(any(term in text for term in group) for group in r["matches"])]
+            and all(any(plain(term) in text for term in group) for group in r["matches"])]
 
 
 def cap_assessment(packet: dict, go_no_go: str) -> tuple[str, list[str]]:

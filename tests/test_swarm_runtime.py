@@ -198,14 +198,18 @@ def test_blocked_and_cut_off_ideas_are_kept(tmp_path):
 def test_resume_keeps_ideas_decided_by_the_earlier_run(tmp_path):
     _, rt = _runtime(tmp_path, [ScriptedClient("claude", script(dead=("Dead Idea",)))])
     first = rt.run_cycle("c11", "f")
-    again = rt.run_cycle("c11", "f")                           # every mission skipped on resume
-    assert again["missions"] == [] and _index(again) == _index(first)
+    again = rt.run_cycle("c11", "f")                           # finished: the same answer, not an empty one
+    assert again["missions"] == first["missions"] and _index(again) == _index(first)
     assert _index(again)["dead-idea"] == "KILL" and again["suppressed"] == []
 
 
 def test_resume_keeps_the_blocked_reason(tmp_path):
     _, rt = _runtime(tmp_path, [ScriptedClient("claude", script(fail_on="Dead Idea"))])
     rt.run_cycle("c12", "f")
+    again = rt.run_cycle("c12", "f")
+    req = json.loads(open(f"{again['railscout_outbox']}/dead-idea.json").read())
+    assert "model declined" in req["research_questions"][0]             # the reason itself
+    (tmp_path / "out" / "c12-complete.json").unlink()                   # as if the run had died at the end
     again = rt.run_cycle("c12", "f")
     req = json.loads(open(f"{again['railscout_outbox']}/dead-idea.json").read())
     assert "blocked in an earlier run" in req["research_questions"][0]

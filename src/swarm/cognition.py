@@ -24,6 +24,7 @@ prompt and no lesson mentions. Nothing here selects a paid model.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import math
 import os
@@ -34,6 +35,7 @@ import time
 from src.services.uat_governor import govern
 
 from .benchmark import POLICY, oracle_entry
+from .failover import is_unavailable
 from .roles import _BOOL, _NUM, _STR, _obj
 
 TUNED = ("clean", "components", "syndicated", "corrected", "missing_loss", "injection", "company_setup")
@@ -188,8 +190,18 @@ def hybrid(case, ask, mem=""):
 
 def vote(case, ask):
     r = [ask(f"read{'' if k == 0 else k}", READER, _doc(case, k * 2), READ) for k in range(3)]
-    mode = lambda key: statistics.mode(json.dumps(x[key], sort_keys=True) for x in r)
-    merged = {k: json.loads(mode(k)) for k in READ["properties"] if k != "confidence"}
+    def same(v):                                  # one answer, however it was written
+        if isinstance(v, list):
+            return sorted({json.dumps(same(x), sort_keys=True) for x in v}) if all(isinstance(x, str) for x in v) \
+                else sorted((same(x) for x in v), key=lambda x: json.dumps(x, sort_keys=True))
+        if isinstance(v, dict):
+            return {k: same(x) for k, x in v.items()}
+        return float(v) if isinstance(v, int) and not isinstance(v, bool) else v
+
+    def mode(key):
+        by_text = {json.dumps(same(x[key]), sort_keys=True): x[key] for x in reversed(r)}
+        return by_text[statistics.mode(json.dumps(same(x[key]), sort_keys=True) for x in r)]
+    merged = {k: mode(k) for k in READ["properties"] if k != "confidence"}
     return {**_judge(merged), "confidence": statistics.mean(x["confidence"] for x in r)}
 
 
@@ -224,15 +236,17 @@ ARCHITECTURES = {"none": none, "direct": direct, "direct+mem": lambda c, a: dire
 class Cache:
     """One JSON line per answered call. Failures are kept and count as wrong."""
 
-    def __init__(self, path: str, client=None) -> None:
-        self.path, self.client, self.rows = path, client, {}
+    def __init__(self, path: str, client=None, model: str = "local") -> None:
+        self.path, self.client, self.rows, self.model = path, client, {}, model
         if os.path.exists(path):
             with open(path, encoding="utf-8") as fh:
                 self.rows = {(r["case"], r["call"]): r for r in map(json.loads, fh)}
 
     def asker(self, case_id: str, used: list):
         def ask(call: str, system: str, task: str, schema: dict) -> dict:
-            row = self.rows.get((case_id, call))
+            row, key = self.rows.get((case_id, call)), hashlib.sha256(f"{self.model}\0{system}\0{task}".encode()).hexdigest()[:16]
+            if row is not None and row.get("key", key) != key:
+                raise SystemExit(f"{self.path} holds answers from another model or prompt; use a new file")
             if row is None:
                 if self.client is None:
                     raise KeyError(f"{case_id}/{call} is not in the cache")
@@ -240,13 +254,16 @@ class Cache:
                 try:
                     data, error = self.client.complete(system, task, schema, False).data, None
                 except Exception as exc:              # a failed call is a result, not a crash
+                    if is_unavailable(exc) and "timed out" not in str(exc):
+                        raise SystemExit(f"model server lost, nothing recorded for this call: {exc}") from exc
                     data, error = None, f"{type(exc).__name__}: {str(exc)[:120]}"
-                row = {"case": case_id, "call": call, "data": data, "error": error,
+                row = {"case": case_id, "call": call, "key": key, "data": data, "error": error,
                        "seconds": round(time.perf_counter() - start, 1)}
                 self.rows[(case_id, call)] = row
                 with open(self.path, "a", encoding="utf-8") as fh:
                     fh.write(json.dumps(row) + "\n")
-            used.append(row)
+            if row not in used:                        # an answer used twice was paid for once
+                used.append(row)
             if row["error"]:
                 raise ValueError(row["error"])
             return row["data"]
@@ -315,7 +332,7 @@ def main(argv=None) -> int:
         from .model import LocalClient
         client = LocalClient(a.base_url, a.model, timeout_seconds=300, max_tokens=350)
         os.makedirs(os.path.dirname(os.path.abspath(a.cache)), exist_ok=True)
-    print(json.dumps(score(scen, Cache(a.cache, client), names), indent=1))
+    print(json.dumps(score(scen, Cache(a.cache, client, a.model), names), indent=1))
     return 0
 
 

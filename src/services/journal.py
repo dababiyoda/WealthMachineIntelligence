@@ -20,3 +20,18 @@ def cut_unfinished_line(path: str, start: int = 0) -> None:
         fh.truncate(start + whole)
         fh.flush()
         os.fsync(fh.fileno())
+
+
+def append_lines(fh, lines: list[str]) -> None:
+    """Write whole lines and wait for the disk. `fh` is open "ab", unbuffered, and locked.
+
+    On failure the file is cut back before the lock is released. A buffered handle
+    would instead write its leftovers on closing, after another process had the lock."""
+    data, start = "".join(line + "\n" for line in lines).encode("utf-8"), os.fstat(fh.fileno()).st_size
+    try:
+        while data:
+            data = data[os.write(fh.fileno(), data):]
+        os.fsync(fh.fileno())
+    except OSError:
+        os.ftruncate(fh.fileno(), start)
+        raise

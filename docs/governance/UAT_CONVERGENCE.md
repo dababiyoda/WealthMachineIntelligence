@@ -47,7 +47,7 @@ One hole the audit missed was found and closed on the way: `open_mission` accept
 
 ## Integration order (checked 2026-12-23, nothing merged)
 
-The heads below merge without text conflicts, and the combined tree passes 632 tests: `main` ec82b80 with #43, #44, #45, #47, #50 and #51, Kernel 13a68372 installed, DALEOBANKS at 664ac98c and RAILSCOUT at 0c2c21c. The combination exists only in a scratch copy. #43 was at 25c2d8b.
+The heads below merge without text conflicts, and the combined tree passes 704 tests: `main` ec82b80 with #43, #44, #45, #47, #50 and #51, Kernel 13a68372 installed, DALEOBANKS at 664ac98c and RAILSCOUT at 0c2c21c. The combination exists only in a scratch copy. #43 was at 766028c.
 
 | Step | Merge | Why here | Undo |
 |---|---|---|---|

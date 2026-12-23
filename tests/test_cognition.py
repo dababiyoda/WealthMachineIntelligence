@@ -48,3 +48,37 @@ def test_an_unanswered_case_is_left_out_not_guessed(tmp_path, name):
 
 def test_costs_make_a_wrong_go_the_worst_mistake():
     assert max(cognition.COST.values()) == cognition.COST[("KILL", "GO")] == cognition.COST[("HOLD_FOR_COUNSEL", "GO")]
+
+
+def answer(sources, price=240):
+    return {**{k: True for k in cognition.READ["properties"]}, "sources": sources, "confidence": 0.9, "price_usd": price}
+
+
+def test_a_vote_counts_what_was_said_not_how_it_was_written(monkeypatch):
+    replies = iter([answer(["A"]), answer(["A", "B"]), answer(["B", "A"], 240.0)])
+    seen = {}
+    monkeypatch.setattr(cognition, "_judge", lambda merged: seen.update(merged) or {"decision": "GO"})
+    cognition.vote(cases("dev", 1)[0], lambda *_: next(replies))
+    assert sorted(seen["sources"]) == ["A", "B"]
+
+
+def test_an_answer_used_twice_is_paid_for_once(tmp_path, monkeypatch):
+    monkeypatch.setattr(cognition, "_judge", lambda merged: {"decision": "GO", "confidence": 0.9})
+    r = score(cases("dev", 1), Cache(str(tmp_path / "c.jsonl"), Model(lambda _s: answer(["A"]))), ("escalate",))
+    assert r["escalate"]["calls_per_case"] == 2
+
+
+def test_a_lost_server_stops_the_run_and_blames_no_architecture(tmp_path):
+    def gone(_schema):
+        raise ModelError("local model server unavailable: connection refused")
+    path = tmp_path / "c.jsonl"
+    with pytest.raises(SystemExit, match="server lost"):
+        score(cases("dev", 1), Cache(str(path), Model(gone)), ("direct",))
+    assert not path.exists()
+
+
+def test_one_file_holds_one_model(tmp_path):
+    path, scen = str(tmp_path / "c.jsonl"), cases("dev", 1)
+    score(scen, Cache(path, Model(lambda _s: {"decision": "GO", "confidence": 1}), "first"), ("direct",))
+    with pytest.raises(SystemExit, match="another model"):
+        score(scen, Cache(path, None, "second"), ("direct",))

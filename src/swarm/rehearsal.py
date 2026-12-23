@@ -746,8 +746,11 @@ class CommercialRehearsal:
     def _save(self, mission_id: str, stage: str, data) -> str:
         path = os.path.join(self.config.out_dir, "rehearsals", slugify(mission_id), f"{stage}.json")
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8") as fh:
+        with open(path + ".tmp", "w", encoding="utf-8") as fh:
             json.dump(data, fh, indent=2, sort_keys=True, default=str)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(path + ".tmp", path)               # its presence means the rehearsal finished
         return path
 
 

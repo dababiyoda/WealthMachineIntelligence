@@ -32,7 +32,7 @@ import os
 import re
 from datetime import UTC, datetime
 
-from src.services.journal import cut_unfinished_line
+from src.services.journal import append_lines, cut_unfinished_line
 
 SOP_KINDS = ("offer_template", "delivery_checklist", "objection_log", "pricing_assumptions",
              "reconciliation_procedure")
@@ -44,7 +44,9 @@ class CapabilityRefusal(ValueError):
 
 
 def slugify(text: str) -> str:
-    return re.sub(r"[^a-z0-9]+", "-", str(text).lower()).strip("-")[:60] or "unnamed"
+    """At most 60 characters. A longer text keeps a hash, so two long names never share a slug."""
+    s = re.sub(r"[^a-z0-9]+", "-", str(text).lower()).strip("-")
+    return (s if len(s) <= 60 else f"{s[:51]}-{hashlib.sha256(s.encode()).hexdigest()[:8]}") or "unnamed"
 
 
 def tags_from_text(*texts: str) -> set[str]:
@@ -74,6 +76,7 @@ class CapabilityRegistry:
         self.out_dir = out_dir or os.path.dirname(os.path.abspath(path))
         self.capabilities: dict[str, dict] = {}
         self.reuses: list[dict] = []
+        self._lost = ""                     # set when a write failed: memory and file may differ
         if os.path.exists(path):
             with open(path, encoding="utf-8") as fh:
                 for n, line in enumerate(fh, 1):
@@ -110,14 +113,18 @@ class CapabilityRegistry:
 
     def _append(self, event: dict) -> dict:
         os.makedirs(os.path.dirname(os.path.abspath(self.path)), exist_ok=True)
-        with open(self.path, "a", encoding="utf-8") as fh:
+        with open(self.path, "ab", buffering=0) as fh:
             fcntl.flock(fh, fcntl.LOCK_EX)
             try:
+                if self._lost:
+                    raise RuntimeError(f"an earlier write failed ({self._lost}); reopen the registry")
                 cut_unfinished_line(self.path)
                 result = self._apply(event)          # refuses before anything is written
-                fh.write(json.dumps(event, sort_keys=True) + "\n")
-                fh.flush()
-                os.fsync(fh.fileno())
+                try:
+                    append_lines(fh, [json.dumps(event, sort_keys=True)])
+                except OSError as exc:
+                    self._lost = str(exc)
+                    raise
             finally:
                 fcntl.flock(fh, fcntl.LOCK_UN)
         return result

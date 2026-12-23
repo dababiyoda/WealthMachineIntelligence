@@ -31,7 +31,7 @@ import sys
 from dataclasses import asdict, is_dataclass
 from datetime import datetime, timezone
 
-from .journal import cut_unfinished_line
+from .journal import append_lines, cut_unfinished_line
 from .kernel_contracts import collection_outcome, decision_record
 from .uat_lifecycle import GRADES, LifecycleLedger, LifecycleRefusal
 from .uat_missions import DECISIONS, ROSTER, ControlRecord, MissionRefusal
@@ -257,7 +257,7 @@ class UATStore:
         if op in _TIMED_OPS and not args.get("at"):
             args = dict(args, at=datetime.now(timezone.utc).isoformat())
         os.makedirs(os.path.dirname(os.path.abspath(self.path)), exist_ok=True)
-        with open(self.path, "a", encoding="utf-8") as fh:
+        with open(self.path, "ab", buffering=0) as fh:
             fcntl.flock(fh, fcntl.LOCK_EX)
             try:
                 if self._lost:
@@ -268,15 +268,13 @@ class UATStore:
                          "at": datetime.now(timezone.utc).isoformat(), "prev_hash": self.head}
                 event["hash"] = _event_hash(event)
                 try:
-                    fh.write(json.dumps(event, sort_keys=True) + "\n")
-                    fh.flush()
-                    os.fsync(fh.fileno())
+                    append_lines(fh, [json.dumps(event, sort_keys=True)])
                 except OSError as exc:
                     # Memory now holds an operation the file may not. Only a replay can tell.
                     self._lost = str(exc)
                     raise
                 self.head = event["hash"]
-                self._offset = fh.tell()
+                self._offset = os.fstat(fh.fileno()).st_size
             finally:
                 fcntl.flock(fh, fcntl.LOCK_UN)
         return {"ok": True, "result": _plain(result), "execution_authority": False}

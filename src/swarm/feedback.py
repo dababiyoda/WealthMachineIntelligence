@@ -26,7 +26,7 @@ from datetime import datetime, timezone
 
 from adapters.contract_validation import validate_contract
 
-from src.services.journal import cut_unfinished_line
+from src.services.journal import append_lines, cut_unfinished_line
 
 REFINEMENT_TYPE = "railscout.refinement.v1"
 MAX_FILE_BYTES = 1024 * 1024
@@ -76,6 +76,7 @@ class Knowledge:
         self.mechanisms: dict[str, dict] = {}
         self.negative: dict[str, dict] = {}       # idea slug -> latest rejection
         self.seeds: dict[str, dict] = {}          # refinement id -> seed record
+        self._lost = ""                           # set when a write failed: memory and file may differ
         if os.path.exists(self.path):
             with open(self.path, encoding="utf-8") as fh:
                 for n, line in enumerate(fh, 1):
@@ -103,15 +104,19 @@ class Knowledge:
 
     def _append(self, events: list[dict]) -> None:
         os.makedirs(os.path.dirname(self.path), exist_ok=True)
-        with open(self.path, "a", encoding="utf-8") as fh:
+        with open(self.path, "ab", buffering=0) as fh:
             fcntl.flock(fh, fcntl.LOCK_EX)
             try:
+                if self._lost:
+                    raise RuntimeError(f"an earlier write failed ({self._lost}); reopen the journal")
                 cut_unfinished_line(self.path)
                 for e in events:
                     self._apply(e)                 # validate before writing
-                    fh.write(json.dumps(e, sort_keys=True) + "\n")
-                fh.flush()
-                os.fsync(fh.fileno())
+                try:
+                    append_lines(fh, [json.dumps(e, sort_keys=True) for e in events])
+                except OSError as exc:
+                    self._lost = str(exc)
+                    raise
             finally:
                 fcntl.flock(fh, fcntl.LOCK_UN)
 
