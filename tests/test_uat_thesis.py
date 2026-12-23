@@ -107,7 +107,7 @@ def test_rank_never_overrides_the_governor():
 def test_within_a_gate_fit_orders_and_unassessed_goes_last():
     rail = _opp("rail", offer=dict(_opp("r")["offer"], title="Credential verification API",
                                    deliverable="attestation payers accept"))
-    service = _opp("service")
+    service = _opp("service", offer=dict(_opp("s")["offer"], title="Permit audit", deliverable="a permit audit"))
     dossier = _dossier(service, rail)
     gov = govern(copy.deepcopy(dossier))
     assert gov["counts"]["GO"] == 2

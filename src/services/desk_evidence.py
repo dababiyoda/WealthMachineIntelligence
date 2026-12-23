@@ -1,6 +1,6 @@
 """What free tests on public records already settled, applied to the next verdict.
 
-`spec/uat/v1/desk-tests.json` holds the records. Each one tests a claim before
+`src/services/desk_tests.json` holds the records. Each one tests a claim before
 anyone is contacted. This module carries the refuted ones into two places: the
 assessment the Kernel receives (`opportunity_intake`) and the UAT governor.
 
@@ -18,7 +18,7 @@ import re
 from functools import lru_cache
 from pathlib import Path
 
-PATH = Path(__file__).resolve().parents[2] / "spec" / "uat" / "v1" / "desk-tests.json"
+PATH = Path(__file__).with_name("desk_tests.json")      # beside the code: the image ships src/ only
 STATUSES = ("refuted", "supported", "inconclusive")
 _TEXT = ("id", "claim", "finding", "threshold", "scope", "observed_on", "reopen_when")
 
@@ -51,3 +51,6 @@ def refuted(*texts, path: Path = PATH) -> list[str]:
 def cap_assessment(packet: dict, go_no_go: str) -> tuple[str, list[str]]:
     reasons = refuted(packet.get("possible_offer"), packet.get("core_thesis"))
     return ("needs_more_evidence" if reasons and go_no_go == "go" else go_no_go), reasons
+
+
+load()        # a damaged registry stops startup, not a request that has already been claimed

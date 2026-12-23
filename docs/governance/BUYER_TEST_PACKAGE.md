@@ -8,7 +8,7 @@ Do not sell the Medicare deadline feed to 20 firms. A free test on public record
 
 ## What the free tests found (2026-12-23)
 
-Records, limits and sources: `spec/uat/v1/desk-tests.json`.
+Records, limits and sources: `src/services/desk_tests.json`.
 
 | Wedge | Finding | Verdict |
 |---|---|---|
@@ -87,5 +87,5 @@ This is not legal advice.
 
 ## Afterwards
 
-- **Stop:** add a record to `desk-tests.json`, close the wedge and move to the next candidate.
+- **Stop:** add a record to `desk_tests.json`, close the wedge and move to the next candidate.
 - **Proceed:** design the paid pilot around the cost firms named most often, and bring it back for its own authorization.
