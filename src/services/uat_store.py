@@ -31,6 +31,7 @@ import sys
 from dataclasses import asdict, is_dataclass
 from datetime import datetime, timezone
 
+from .journal import cut_unfinished_line
 from .kernel_contracts import collection_outcome, decision_record
 from .uat_lifecycle import GRADES, LifecycleLedger, LifecycleRefusal
 from .uat_missions import DECISIONS, ROSTER, ControlRecord, MissionRefusal
@@ -82,9 +83,14 @@ class UATStore:
         self.lifecycle = LifecycleLedger()   # no Kernel approval check wired: gates >= 7 refuse
         self.head = GENESIS
         self._replaying = True
+        self._offset = 0
+        self._lost = ""                      # why this store may no longer write
         if os.path.exists(path):
-            with open(path, encoding="utf-8") as fh:
-                for n, line in enumerate(fh, 1):
+            with open(path, "rb") as fh:
+                raw = fh.read()
+                # An unfinished last line was never acknowledged: a crash, or a writer still at it.
+                self._offset = raw.rfind(b"\n") + 1
+                for n, line in enumerate(raw[:self._offset].decode("utf-8").splitlines(), 1):
                     if line.strip():
                         event = json.loads(line)
                         if event.get("prev_hash") != self.head or event.get("hash") != _event_hash(event):
@@ -95,13 +101,19 @@ class UATStore:
                             self._apply(event["op"], event["args"])
                         except REFUSALS as exc:
                             raise RuntimeError(f"ledger corrupt at line {n}: {exc}") from exc
-        self._offset = os.path.getsize(path) if os.path.exists(path) else 0
         self._replaying = False
 
     def _catch_up(self) -> None:
-        """Apply, after verifying, any events appended since this store last read the file."""
-        if not os.path.exists(self.path) or os.path.getsize(self.path) == self._offset:
+        """Apply, after verifying, any events appended since this store last read the file.
+
+        The caller holds the write lock, so an unfinished last line has no living writer:
+        it is set aside in `<ledger>.torn` and cut off."""
+        size = os.path.getsize(self.path) if os.path.exists(self.path) else 0
+        if size < self._offset:
+            raise RuntimeError("ledger is shorter than when it was read: events were removed")
+        if size == self._offset:
             return
+        cut_unfinished_line(self.path, self._offset)
         with open(self.path, "rb") as fh:
             fh.seek(self._offset)
             tail = fh.read()
@@ -248,14 +260,21 @@ class UATStore:
         with open(self.path, "a", encoding="utf-8") as fh:
             fcntl.flock(fh, fcntl.LOCK_EX)
             try:
+                if self._lost:
+                    raise RuntimeError(f"an earlier write failed ({self._lost}); reopen the store")
                 self._catch_up()                     # another writer may have appended
                 result = self._apply(op, args)       # refuses before anything is written
                 event = {"op": op, "args": _plain(args),
                          "at": datetime.now(timezone.utc).isoformat(), "prev_hash": self.head}
                 event["hash"] = _event_hash(event)
-                fh.write(json.dumps(event, sort_keys=True) + "\n")
-                fh.flush()
-                os.fsync(fh.fileno())
+                try:
+                    fh.write(json.dumps(event, sort_keys=True) + "\n")
+                    fh.flush()
+                    os.fsync(fh.fileno())
+                except OSError as exc:
+                    # Memory now holds an operation the file may not. Only a replay can tell.
+                    self._lost = str(exc)
+                    raise
                 self.head = event["hash"]
                 self._offset = fh.tell()
             finally:

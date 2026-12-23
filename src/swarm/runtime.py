@@ -162,11 +162,17 @@ class SwarmRuntime:
                 suppressed.append((opp, prior))
             else:
                 opportunities.append(opp)
+        # Written last. Without it an earlier process died somewhere in this run: its decided
+        # missions are read back from the answers already paid for and whatever it left out is done.
+        complete = os.path.join(self.config.out_dir, f"{_slug(run_id)}-complete.json")
+        finished_before = os.path.exists(complete)
         results, blocked, stopped = [], [], None
         for opp in opportunities[: self.config.max_opportunities]:
             mission_id = f"{run_id}:{_slug(opp['name'])}"
             existing = self.store.record.missions.get(mission_id)
-            if existing is not None and (existing.decision or existing.state != "RUNNING"):
+            if existing is not None and (existing.state == "BLOCKED" or existing.decision and (
+                    finished_before or not self._saved_verdict(mission_id)
+                    or not os.path.exists(self._paid_path(mission_id)))):
                 continue                                 # resume: already decided or blocked
             try:
                 results.append(self._mission(mission_id, opp, focus, now))
@@ -186,6 +192,8 @@ class SwarmRuntime:
         knowledge.remember_rejections(kept["kept"])
         knowledge.mark_seeds_used([o["lineage"]["refinement_id"] for o in seeds], run_id)
         brief = self._write_brief(run_id, focus, results, blocked, stopped, kept)
+        if not stopped:
+            _write_json(complete, {"run_id": run_id, "at": now.isoformat()})
         return {"run_id": run_id, "missions": [r["mission_id"] for r in results],
                 "ranked_go": [r["mission_id"] for r in
                               sorted((r for r in results if r["decision"] == GO),
@@ -205,8 +213,7 @@ class SwarmRuntime:
             with open(cache, encoding="utf-8") as fh:
                 return json.load(fh)
         seeds = [s["opportunity"] for s in knowledge.pending_seeds()]
-        with open(cache, "w", encoding="utf-8") as fh:
-            json.dump(seeds, fh, indent=2)
+        _write_json(cache, seeds)
         return seeds
 
     def _rehearse(self, results: list, now: datetime) -> list:
@@ -224,7 +231,11 @@ class SwarmRuntime:
             if r["decision"] != GO:
                 continue
             rid = f"rehearsal:{r['mission_id']}"
-            if rid in self.store.record.missions:
+            earlier = self.store.record.missions.get(rid)
+            if earlier is not None:
+                if earlier.state in ("PROPOSED", "SCOPED", "AUTHORIZED", "READY", "RUNNING", "REVIEW"):
+                    done.append({"mission_id": r["mission_id"], "rehearsal_id": rid,
+                                 "interrupted": earlier.state})      # said, not silently skipped
                 continue
             try:
                 out = rehearse(self.store, r, config=RehearsalConfig(out_dir=self.config.out_dir),
@@ -302,39 +313,44 @@ class SwarmRuntime:
             task += f"\nMechanisms retained from earlier cycles: {mech}"
 
         agent, data, cost = self._call("scout", run_id, task, now)
-        with open(cache, "w", encoding="utf-8") as fh:
-            json.dump(data, fh, indent=2)
+        _write_json(cache, data)                         # all of it or none: a restart reads this
         return data["opportunities"], agent, cost
 
     def _mission(self, mission_id: str, opp: dict, focus: str, now: datetime) -> dict:
-        ex = self.store.execute
-        if mission_id in self.store.record.missions:     # cut off mid-flight: finish it, don't reopen
-            return self._finish(mission_id, opp, focus, now)
-        ex("open_mission", {
-            "mission_id": mission_id, "venture_id": _slug(opp["name"]), "owner": "Logos",
-            "reviewer": "Veritas", "bounded_outcome": f"decision-ready dossier: {opp['name']}",
-            "active_bottleneck": "first paid commitment",
-            "acceptance_criteria": "governor gates pass with >=2 independent sources",
-            "deadline": (now + timedelta(days=self.config.timebox_days)).isoformat(),
-            "origin_group": "Opportunity Foundry"})
-        for state in ("SCOPED", "AUTHORIZED", "READY", "RUNNING"):
-            ex("transition", {"mission_id": mission_id, "state": state, "by": "Logos"})
-        ex("claim", {"mission_id": mission_id, "bot": "Logos", "artifact_version": 0})
+        ex, opening = self.store.execute, ("PROPOSED", "SCOPED", "AUTHORIZED", "READY", "RUNNING")
+        m = self.store.record.missions.get(mission_id)   # cut off mid-flight: finish it, don't reopen
+        if m is None:
+            ex("open_mission", {
+                "mission_id": mission_id, "venture_id": _slug(opp["name"]), "owner": "Logos",
+                "reviewer": "Veritas", "bounded_outcome": f"decision-ready dossier: {opp['name']}",
+                "active_bottleneck": "first paid commitment",
+                "acceptance_criteria": "governor gates pass with >=2 independent sources",
+                "deadline": (now + timedelta(days=self.config.timebox_days)).isoformat(),
+                "origin_group": "Opportunity Foundry"})
+            m = self.store.record.missions[mission_id]
+        if m.state in opening:
+            for state in opening[opening.index(m.state) + 1:]:
+                ex("transition", {"mission_id": mission_id, "state": state, "by": "Logos"})
+        if not m.claimed_by:
+            ex("claim", {"mission_id": mission_id, "bot": "Logos", "artifact_version": 0})
         return self._finish(mission_id, opp, focus, now)
 
     def _finish(self, mission_id: str, opp: dict, focus: str, now: datetime) -> dict:
         ex = self.store.execute
         brief = json.dumps(opp)
         outputs, agents, costs = {}, {}, {}
-        self._open_venture(opp, mission_id, now)
-        paid_path = os.path.join(self.config.out_dir, _slug(mission_id), "paid-stages.json")
+        m = self.store.record.missions[mission_id]
+        judged = self._saved_verdict(mission_id) if m.state != "RUNNING" else None
+        if not m.decision:
+            self._open_venture(opp, mission_id, now)
+        paid_path = self._paid_path(mission_id)
         paid = _read_json(paid_path)
 
         def run(stage: str, task: str, avoid: str | None = None):
             # An interrupted mission re-asks the same question; reuse the answer already paid for.
             asked = hashlib.sha256(f"{system_prompt(stage)}\0{task}".encode()).hexdigest()
             done = paid.get(stage)
-            if done and done["asked"] == asked:
+            if done and (judged or done["asked"] == asked):
                 agent, data, cost = done["agent"], done["data"], done["cost"]
             else:
                 agent, data, cost = self._call(stage, mission_id, task, now, avoid)
@@ -377,17 +393,19 @@ class SwarmRuntime:
                        "finance": outputs.get("finance", {}),
                        "legal": outputs.get("legal", {"flags": []}),
                        "actions": outputs.get("gtm", {}).get("actions", [])}]}
-        verdict = govern(dossier, now)["decisions"][0]
-        self._save(mission_id, "governor", verdict)
-
-        ex("transition", {"mission_id": mission_id, "state": "REVIEW", "by": "Logos"})
+        verdict = judged or govern(dossier, now)["decisions"][0]      # a verdict given is not reopened
+        if not judged:
+            self._save(mission_id, "governor", verdict)
+            ex("transition", {"mission_id": mission_id, "state": "REVIEW", "by": "Logos"})
         urls = [e["url"] for e in dossier["opportunities"][0]["evidence"]]
-        ex("review", {"mission_id": mission_id, "reviewer": "Veritas",
-                      "claims": [{"claim": f"demand for {opp['name']}", "evidence": urls}],
-                      "criteria_met": verdict["decision"] == GO,
-                      "repair": "; ".join(verdict["reasons"])})
-        ex("decide", {"mission_id": mission_id, "verb": verdict["decision_verb"], "by": "Hegemony",
-                      "rationale": "; ".join(verdict["reasons"])})
+        if m.state == "REVIEW":
+            ex("review", {"mission_id": mission_id, "reviewer": "Veritas",
+                          "claims": [{"claim": f"demand for {opp['name']}", "evidence": urls}],
+                          "criteria_met": verdict["decision"] == GO,
+                          "repair": "; ".join(verdict["reasons"])})
+        if not m.decision:
+            ex("decide", {"mission_id": mission_id, "verb": verdict["decision_verb"], "by": "Hegemony",
+                          "rationale": "; ".join(verdict["reasons"])})
         self._advance_venture(mission_id, opp, verdict, now)
 
         for stage, agent in agents.items():
@@ -396,7 +414,8 @@ class SwarmRuntime:
                 accepted = lens_call == (verdict["decision"] == "KILL")
             else:
                 accepted = verdict["decision"] == GO
-            self._outcome(agent, mission_id, stage, accepted, costs[stage], now)
+            if not any(o.mission_id == mission_id and o.stage == stage for o in self.store.swarm.outcomes):
+                self._outcome(agent, mission_id, stage, accepted, costs[stage], now)
         return {"mission_id": mission_id, "name": opp["name"], **verdict,
                 "offer": outputs.get("offer"), "finance": outputs.get("finance"),
                 "gtm": outputs.get("gtm"), "evidence": urls}
@@ -426,19 +445,28 @@ class SwarmRuntime:
                     "packet_id": self._packet_id(mission_id, opp), "evidence_grade": "E1",
                     "venture_id": vid, "scope": "opportunity",
                     "review_at": (now + timedelta(days=90)).isoformat()}]})
-        elif verdict["decision"] == "KILL" and venture.state != "retired":
+        elif verdict["decision"] == "KILL" and venture.state != "retired" and not self._reopened(venture, mission_id):
             self.store.execute("retire_venture", {"venture_id": vid, "by": "Hegemony",
                                                   "reason": why, "at": at})
         elif verdict["decision"] == "HOLD_FOR_COUNSEL" and venture.posture == "active":
             self.store.execute("set_posture", {"venture_id": vid, "posture": "held",
                                                "by": "Hegemony", "reason": why, "at": at})
 
+    def _reopened(self, venture, mission_id: str) -> bool:
+        """The idea came back through a later mission, so this older verdict no longer retires it."""
+        order = list(self.store.record.missions)
+        source = next((h["source"] for h in reversed(venture.history)
+                       if h["event"] in ("opened", "reopened")), None)
+        return source in order and order.index(source) > order.index(mission_id)
+
+    def _paid_path(self, mission_id: str) -> str:
+        return os.path.join(self.config.out_dir, _slug(mission_id), "paid-stages.json")
+
     # -- bookkeeping -------------------------------------------------------------
     def _save(self, mission_id: str, stage: str, data: dict) -> None:
         path = os.path.join(self.config.out_dir, _slug(mission_id), f"{stage}.json")
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w", encoding="utf-8") as fh:
-            json.dump(data, fh, indent=2)
+        _write_json(path, data)
         self.store.execute("save_artifact", {"mission_id": mission_id, "bot": "Logos",
                                              "artifact_ref": path})
 

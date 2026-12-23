@@ -26,6 +26,8 @@ from datetime import datetime, timezone
 
 from adapters.contract_validation import validate_contract
 
+from src.services.journal import cut_unfinished_line
+
 REFINEMENT_TYPE = "railscout.refinement.v1"
 MAX_FILE_BYTES = 1024 * 1024
 
@@ -77,8 +79,8 @@ class Knowledge:
         if os.path.exists(self.path):
             with open(self.path, encoding="utf-8") as fh:
                 for n, line in enumerate(fh, 1):
-                    if not line.strip():
-                        continue
+                    if not line.strip() or not line.endswith("\n"):
+                        continue                          # an unfinished append was never acknowledged
                     try:
                         self._apply(json.loads(line))
                     except (ValueError, KeyError) as exc:
@@ -104,6 +106,7 @@ class Knowledge:
         with open(self.path, "a", encoding="utf-8") as fh:
             fcntl.flock(fh, fcntl.LOCK_EX)
             try:
+                cut_unfinished_line(self.path)
                 for e in events:
                     self._apply(e)                 # validate before writing
                     fh.write(json.dumps(e, sort_keys=True) + "\n")

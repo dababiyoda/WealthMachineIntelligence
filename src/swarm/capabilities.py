@@ -32,6 +32,8 @@ import os
 import re
 from datetime import UTC, datetime
 
+from src.services.journal import cut_unfinished_line
+
 SOP_KINDS = ("offer_template", "delivery_checklist", "objection_log", "pricing_assumptions",
              "reconciliation_procedure")
 VERIFICATION = ("rehearsed", "externally_verified")
@@ -75,7 +77,7 @@ class CapabilityRegistry:
         if os.path.exists(path):
             with open(path, encoding="utf-8") as fh:
                 for n, line in enumerate(fh, 1):
-                    if line.strip():
+                    if line.strip() and line.endswith("\n"):    # an unfinished append was never acknowledged
                         try:
                             self._apply(json.loads(line))
                         except (CapabilityRefusal, KeyError, ValueError) as exc:
@@ -111,6 +113,7 @@ class CapabilityRegistry:
         with open(self.path, "a", encoding="utf-8") as fh:
             fcntl.flock(fh, fcntl.LOCK_EX)
             try:
+                cut_unfinished_line(self.path)
                 result = self._apply(event)          # refuses before anything is written
                 fh.write(json.dumps(event, sort_keys=True) + "\n")
                 fh.flush()
