@@ -1,12 +1,12 @@
 """Synthetic test-only credentials; never shipped in the application image."""
-import time
-import tempfile
 import json
+import tempfile
+import time
 
 from fastapi.testclient import TestClient
 from jose import jwt
 
-from src.services.bridge_security import build_headers
+from src.services.bridge_http import build_http_headers
 
 KEY = "synthetic-test-only-jwt-key-not-for-production-2026"
 BRIDGE_KEY = "synthetic-test-only-transport-key-2026"
@@ -39,10 +39,10 @@ class SyntheticBridgeClient(TestClient):
         request = super().build_request(*args, **kwargs)
         request.headers.setdefault("Authorization", f"Bearer {token()}")
         if request.method == "POST":
-            request.headers.update(build_headers(request.content, identity="daleobanks",
+            request.headers.update(build_http_headers(request.content, method=request.method, path=request.url.path, identity="daleobanks",
                 schema_version=json.loads(request.content).get('schema_version', '1.0')))
         elif request.method == 'GET' and request.url.path.endswith('/assessment'):
             assessment_id = request.url.path.split('/')[-2]
-            request.headers.update(build_headers(b'', identity='daleobanks', schema_version='1.1',
+            request.headers.update(build_http_headers(b'', method=request.method, path=request.url.path, identity='daleobanks', schema_version='1.1',
                 operation='assessment.get:' + assessment_id))
         return request

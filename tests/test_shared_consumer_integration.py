@@ -6,17 +6,18 @@ not compatibility evidence. Container execution remains a separate gate.
 """
 import json
 import os
-from pathlib import Path
 import socket
 import subprocess
 import sys
 import time
+from pathlib import Path
 
 import httpx
 import pytest
+from adapters.bridge_transport import H_PROTOCOL, H_SIGNATURE
 
-from adapters.bridge_transport import build_headers, H_SIGNATURE, H_PROTOCOL
-from tests.fixtures.auth import token, BRIDGE_KEY
+from src.services.bridge_http import build_http_headers
+from tests.fixtures.auth import BRIDGE_KEY, token
 from tests.test_opportunity_intake import fire_packet
 from tests.test_packaged_startup import build_package
 
@@ -63,7 +64,7 @@ def test_real_producer_consumer_restart_and_negative_controls(package, monkeypat
 
     def produce():
         proc = subprocess.run([sys.executable, '-c', PRODUCER], cwd=source,
-            env=producer_env, capture_output=True, text=True, timeout=20)
+            env=producer_env, capture_output=True, text=True, timeout=20, check=False)
         assert proc.returncode == 0, proc.stderr + proc.stdout
         return json.loads(next(x[7:] for x in proc.stdout.splitlines() if x.startswith('RESULT=')))
 
@@ -95,7 +96,7 @@ def test_real_producer_consumer_restart_and_negative_controls(package, monkeypat
         assert first['cases'] and first['requires_human_approval'] is True
         body = json.dumps(fire_packet(id='negative-controls', schema_version='1.1')).encode()
         def headers(credential=None, **kw):
-            h = build_headers(body, identity='daleobanks', schema_version='1.1',
+            h = build_http_headers(body, method='POST', path='/api/opportunities/intake', identity='daleobanks', schema_version='1.1',
                               idempotency_key='negative-controls', **kw)
             h['Authorization'] = 'Bearer ' + (credential or token())
             return h
@@ -122,7 +123,7 @@ def test_real_producer_consumer_restart_and_negative_controls(package, monkeypat
             changed = json.loads(body)
             changed['observed_pain'] = 'different logical payload'
             changed = json.dumps(changed).encode()
-            h = build_headers(changed, identity='daleobanks', schema_version='1.1',
+            h = build_http_headers(changed, method='POST', path='/api/opportunities/intake', identity='daleobanks', schema_version='1.1',
                               idempotency_key='negative-controls')
             h['Authorization'] = 'Bearer ' + token()
             assert client.post(path, content=changed, headers=h).status_code == 409
@@ -132,7 +133,7 @@ def test_real_producer_consumer_restart_and_negative_controls(package, monkeypat
                 {**json.loads(body), 'permission': 'self-minted'},
             ):
                 raw = json.dumps(payload).encode()
-                h = build_headers(raw, identity='daleobanks', schema_version='1.1')
+                h = build_http_headers(raw, method='POST', path='/api/opportunities/intake', identity='daleobanks', schema_version='1.1')
                 h['Authorization'] = 'Bearer ' + token()
                 assert client.post(path, content=raw, headers=h).status_code in (400, 422)
         # Deliberate abrupt process interruption, not just constructing a new object.

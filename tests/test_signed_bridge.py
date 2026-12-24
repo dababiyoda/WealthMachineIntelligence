@@ -7,18 +7,30 @@ import time
 
 import pytest
 from fastapi.testclient import TestClient
-from tests.fixtures.auth import configure, token
 
+from src.services.bridge_http import bind_http_headers
 from src.services.bridge_security import (
-    H_IDEMPOTENCY, H_IDENTITY, H_NONCE, H_SCHEMA, H_SIGNATURE, H_TIMESTAMP,
-    H_PROTOCOL, H_RECIPIENT, H_OPERATION, H_DIRECTION, H_STATUS, H_REQUEST, H_TRACE,
+    H_DIRECTION,
+    H_IDEMPOTENCY,
+    H_IDENTITY,
+    H_NONCE,
+    H_OPERATION,
+    H_PROTOCOL,
+    H_RECIPIENT,
+    H_REQUEST,
+    H_SCHEMA,
+    H_SIGNATURE,
+    H_STATUS,
+    H_TIMESTAMP,
+    H_TRACE,
     sign,
 )
 from src.services.opportunity_intake import OpportunityIntakeService, set_intake_service
 from src.services.venture_protocol import SCHEMA_VERSION
+from tests.fixtures.auth import configure, token
 from tests.test_opportunity_intake import fire_packet
 
-KEY = "test-signing-key"
+KEY = "test-signing-key-synthetic-only-2026"
 
 
 @pytest.fixture()
@@ -34,21 +46,22 @@ def client(monkeypatch):
 
 def _signed_headers(body: bytes, *, identity="daleobanks", timestamp=None,
                     nonce=None, idempotency="idem-1", schema=SCHEMA_VERSION,
-                    key=KEY, signature=None):
+                    key=KEY, signature=None, path="/api/opportunities/intake"):
     timestamp = timestamp or str(int(time.time()))
     nonce = nonce or f"nonce-{time.time_ns()}"
-    return {
+    headers = {
         H_PROTOCOL: '2', H_RECIPIENT: 'wealthmachine', H_OPERATION: 'opportunity.evaluate',
-        H_DIRECTION: 'request', H_STATUS: '', H_REQUEST: '', H_TRACE: '',
+        H_DIRECTION: 'request', H_STATUS: '', H_REQUEST: '', H_TRACE: idempotency,
         H_IDENTITY: identity,
         H_TIMESTAMP: timestamp,
         H_NONCE: nonce,
         H_IDEMPOTENCY: idempotency,
         H_SCHEMA: schema,
         H_SIGNATURE: signature if signature is not None else sign(
-            key, identity, timestamp, nonce, idempotency, schema, body
+            key, identity, timestamp, nonce, idempotency, schema, body, trace_id=idempotency
         ),
     }
+    return bind_http_headers(headers, body, method="POST", path=path, key=key)
 
 
 def _body(packet_id="sb-1", **overrides):
@@ -142,8 +155,9 @@ def test_malformed_body_is_422_not_500(client):
 
 @pytest.mark.parametrize('uncertain', [False, True])
 def test_claim_persistence_failure_is_explicit_and_no_work_runs(client, monkeypatch, uncertain):
-    from src.services.bridge_state import get_bridge_state
     from provenance.ledger import ReconciliationRequired
+
+    from src.services.bridge_state import get_bridge_state
     state = get_bridge_state()
     original = state.ledger.append
     def append(kind, payload, **kwargs):

@@ -117,10 +117,11 @@ def test_exact_packaged_command_protected_bridge(package):
                 assert assessment["opportunity_packet_id"] == "synthetic-packaged-mission"
                 target = f"/api/ventures/{assessment['id']}/assessment"
                 assert client.get(target).status_code == 401
-                from src.services.bridge_security import build_headers
                 import unittest.mock
+
+                from src.services.bridge_http import build_http_headers
                 with unittest.mock.patch.dict(os.environ, {'WEALTHMACHINE_SIGNING_KEY':BRIDGE_KEY}):
-                    headers = build_headers(b'', identity='daleobanks', schema_version='1.1',
+                    headers = build_http_headers(b'', method='GET', path=target, identity='daleobanks', schema_version='1.1',
                         operation='assessment.get:' + assessment['id'])
                 headers['Authorization'] = f'Bearer {token()}'
                 assert client.get(target, headers=headers).status_code == 200
