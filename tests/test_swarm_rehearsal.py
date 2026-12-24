@@ -150,7 +150,7 @@ def test_synthetic_recorded_as_real_is_refused(tmp_path):
     with pytest.raises(RehearsalRefusal, match="never be recorded as real"):
         reh.record_collection(collected, _captured(reh, collected), synthetic=False)
     with pytest.raises(MissionRefusal, match="synthetic mission cannot record real cash"):
-        store.execute("record_collection", {"mission_id": r["mission_id"], "amount_usd": 500,
+        store.execute("record_collection", {"mission_id": r["mission_id"], "by": "Aurelius", "amount_usd": 500,
                                              "evidence_ref": collected, "synthetic": False})
     assert store.record.totals()["real_collected_usd"] == 0.0
 
@@ -215,7 +215,7 @@ def test_refunds_and_disputes_in_the_run_reconcile(tmp_path):
 
 def test_mismatch_is_reported_never_fixed(tmp_path):
     store, reh, r = _run(tmp_path)
-    store.execute("record_collection", {"mission_id": r["mission_id"], "amount_usd": 999,
+    store.execute("record_collection", {"mission_id": r["mission_id"], "by": "Aurelius", "amount_usd": 999,
                                         "evidence_ref": "invented-invoice", "synthetic": True})
     recon = reh.reconcile()
     assert not recon["matched"] and recon["auto_fixed"] is False

@@ -1,6 +1,6 @@
 """Command line for the UAT swarm.
 
-    python -m src.swarm run --focus "..." [--run-id ID] [--budget 25] [--max-opps 4]
+    python -m src.swarm run --focus "..." [--run-id ID] [--budget 0] [--max-opps 4]
     python -m src.swarm status
     python -m src.swarm ingest runs/uat/<label>-dossier.json
     python -m src.swarm railscout-status --acks <railscout-state>/acks
@@ -20,11 +20,12 @@ import sys
 from datetime import datetime, timezone
 
 from src.services.uat_governor import GovernorRefusal, add_limit_options, govern, limits_from
-from src.services.uat_missions import MissionRefusal
+from src.services.uat_limits import RUN_CALLS, RUN_USD
+from src.services.uat_refusal import Refusal
 from src.services.uat_store import UATStore
 
 from .railscout import handoff
-from .runtime import BudgetExceeded, RuntimeConfig, SwarmPaused, SwarmRuntime, _slug
+from .runtime import RuntimeConfig, SwarmRuntime, _slug
 
 
 def _load_handoff(path: str) -> tuple[str, dict, list]:
@@ -117,12 +118,12 @@ def main(argv: list[str] | None = None) -> int:
     r = sub.add_parser("run")
     r.add_argument("--focus", required=True)
     r.add_argument("--run-id", default=datetime.now(timezone.utc).strftime("cycle-%Y%m%d-%H%M"))
-    r.add_argument("--budget", type=float, default=float(os.getenv("UAT_CYCLE_BUDGET_USD", "25")))
+    r.add_argument("--budget", type=float, default=float(os.getenv("UAT_CYCLE_BUDGET_USD", RUN_USD)))
     r.add_argument("--max-opps", type=int, default=4)
     r.add_argument("--provider", default=os.getenv("UAT_MODEL_PROVIDER", "local"),
                    choices=["local", "anthropic"])
     r.add_argument("--model", default=os.getenv("UAT_MODEL"))
-    r.add_argument("--max-calls", type=int, default=int(os.getenv("UAT_MAX_MODEL_CALLS", "60")))
+    r.add_argument("--max-calls", type=int, default=int(os.getenv("UAT_MAX_MODEL_CALLS", RUN_CALLS)))
     r.add_argument("--out", default=os.getenv("UAT_OUT_DIR", "runs/uat"))
     r.add_argument("--railscout-returns", default=os.getenv("RAILSCOUT_RETURNS_DIR"),
                    help="RailScout refinements to verify, acknowledge and learn from")
@@ -168,8 +169,8 @@ def main(argv: list[str] | None = None) -> int:
                                              max_model_calls=ns.max_calls, out_dir=ns.out,
                                              railscout_returns_dir=ns.railscout_returns))
         result = runtime.run_cycle(ns.run_id, ns.focus)
-    except (SwarmPaused, BudgetExceeded, MissionRefusal) as exc:
-        print(json.dumps({"ok": False, "stopped": str(exc)}))
+    except Refusal as exc:
+        print(json.dumps({**exc.answer(), "stopped": str(exc)}))
         return 2
     print(json.dumps(result, indent=2))
     return 0

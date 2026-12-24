@@ -32,6 +32,7 @@ from src.services.uat_evidence import drop_unseen, urls_in
 PRICES = {"claude-opus-5-5": (4.00, 20.00), "claude-sonnet-5-5": (2.00, 10.00),
           "claude-haiku-5-5": (0.10, 0.50)}
 WEB_SEARCH_COST_USD = 0.01           # per search request (estimate; verify on your invoice)
+WEB_RESULT_TOKENS = 100_000          # what search results may add to one turn's input (estimate)
 
 
 class ModelError(RuntimeError):
@@ -55,6 +56,23 @@ class ModelClient(Protocol):
     lineage: str
 
     def complete(self, system: str, task: str, schema: dict, web: bool) -> Completion: ...
+
+    def worst_case(self, system: str, task: str, schema: dict, web: bool) -> dict:
+        """The most the same call may use, in usd, tokens and seconds. Held before it is made."""
+        ...
+
+
+def _tokens(*texts: str) -> int:
+    """An upper guess: ordinary text runs at about four characters to a token."""
+    return sum(map(len, texts)) // 3 + 1
+
+
+def tokens_used(usage: dict) -> int | None:
+    """What a provider reported, or None when it reported nothing."""
+    keys = ("prompt_tokens", "completion_tokens", "input_tokens", "output_tokens",
+            "cache_creation_input_tokens", "cache_read_input_tokens")
+    found = [usage[k] for k in keys if isinstance(usage.get(k), int)]
+    return sum(found) if found else None
 
 
 class _NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -121,6 +139,10 @@ class LocalClient:
                    timeout_seconds=float(os.getenv("LLM_TIMEOUT_SECONDS", "300")),
                    max_tokens=int(os.getenv("LLM_MAX_TOKENS", "8192")))
 
+    def worst_case(self, system: str, task: str, schema: dict, web: bool) -> dict:
+        return {"usd": 0.0, "seconds": self.timeout_seconds,
+                "tokens": self.max_tokens + _tokens(system, task, json.dumps(schema)) + 100}
+
     def complete(self, system: str, task: str, schema: dict, web: bool) -> Completion:
         system = (f"{system}\n\nYou have no web access. Cite only URLs that appear in the task; "
                   "if none apply, return empty evidence lists. Reply with one JSON object matching "
@@ -144,7 +166,8 @@ class LocalClient:
         if len(body) > 2 * 1024 * 1024:
             raise ModelError("local model response exceeds 2 MiB")
         try:
-            reply = json.loads(body)["choices"][0]
+            answer = json.loads(body)
+            reply, usage = answer["choices"][0], answer.get("usage")
             if reply.get("finish_reason") == "length":
                 raise ModelError("output truncated at max_tokens")
             data = _read_answer(reply["message"]["content"])
@@ -153,12 +176,16 @@ class LocalClient:
         missing = [k for k in schema.get("required", []) if not isinstance(data, dict) or k not in data]
         if missing:
             raise ModelError(f"local model omitted required fields: {missing}")
-        return Completion(drop_unseen(data, urls_in(task)), 0.0, self.model)
+        return Completion(drop_unseen(data, urls_in(task)), 0.0, self.model,
+                          usage if isinstance(usage, dict) else {})
 
 
 class ClaudeClient:
     """Claude via the official SDK: a paid provider, used only when chosen
     explicitly. Reads credentials from the environment."""
+
+    max_tokens = 64000                                    # per turn
+    max_turns = 6                                         # a search turn may pause and continue
 
     def __init__(self, model: str = "claude-opus-5-5", effort: str = "high",
                  max_web_searches: int = 5, client=None) -> None:
@@ -171,15 +198,25 @@ class ClaudeClient:
             client = anthropic.Anthropic()
         self.client = client
 
+    def worst_case(self, system: str, task: str, schema: dict, web: bool) -> dict:
+        """Every turn running to its limit. The search allowance is a guess, so a call can
+        still cost more than this; the budget then records the overrun."""
+        p_in, p_out = PRICES.get(self.model, PRICES["claude-opus-5-5"])
+        t_in = _tokens(system, task, json.dumps(schema)) + (WEB_RESULT_TOKENS if web else 0)
+        turns = self.max_turns if web else 1
+        return {"usd": turns * (t_in * p_in + self.max_tokens * p_out) / 1e6
+                + (turns * self.max_web_searches * WEB_SEARCH_COST_USD if web else 0.0),
+                "tokens": turns * (t_in + self.max_tokens), "seconds": turns * 600.0}
+
     def complete(self, system: str, task: str, schema: dict, web: bool) -> Completion:
         tools = ([{"type": "web_search_20260209", "name": "web_search",
                    "max_uses": self.max_web_searches}] if web else [])
         messages: list = [{"role": "user", "content": task}]
         cost, usage, retrieved = 0.0, {}, []
-        for _ in range(6):                                # bounded pause_turn continuation
+        for _ in range(self.max_turns):                   # bounded pause_turn continuation
             try:
                 with self.client.beta.messages.stream(
-                    model=self.model, max_tokens=64000, system=system, messages=messages,
+                    model=self.model, max_tokens=self.max_tokens, system=system, messages=messages,
                     tools=tools, betas=["server-side-fallback-2026-07-01"], fallbacks="default",
                     output_config={"effort": self.effort,
                                    "format": {"type": "json_schema", "schema": schema}},
@@ -242,6 +279,9 @@ class ScriptedClient:
         self.script = script                  # callable(system, task) -> dict, or raises ModelError
         self.cost_usd = cost_usd
         self.calls: list[str] = []
+
+    def worst_case(self, system: str, task: str, schema: dict, web: bool) -> dict:
+        return {"usd": self.cost_usd, "tokens": 0, "seconds": 0.0}
 
     def complete(self, system: str, task: str, schema: dict, web: bool) -> Completion:
         self.calls.append(system.split("ROLE: ", 1)[-1].split(" ", 1)[0])

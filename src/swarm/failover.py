@@ -47,6 +47,7 @@ Lineage semantics (read before mixing lineages):
 
 from __future__ import annotations
 
+import math
 import time
 from dataclasses import dataclass, field, replace
 from typing import Callable
@@ -83,6 +84,14 @@ def is_paid(client) -> bool:
     if isinstance(client, ClaudeClient):
         return True
     return getattr(client, "lineage", "") != "local"
+
+
+def worst_case(client, system: str, task: str, schema: dict, web: bool) -> dict:
+    """What one call may use. A paid client that cannot say is not called: its cost has no bound."""
+    ask = getattr(client, "worst_case", None)
+    if ask is not None:
+        return ask(system, task, schema, web)
+    return {"usd": math.inf if is_paid(client) else 0.0, "tokens": 0, "seconds": 0.0}
 
 
 @dataclass
@@ -168,6 +177,11 @@ class FailoverClient:
     @property
     def paid(self) -> bool:
         return any(is_paid(c) for c in self.clients)
+
+    def worst_case(self, system: str, task: str, schema: dict, web: bool) -> dict:
+        """Every client in the chain tried, and every one of them billed."""
+        each = [worst_case(c, system, task, schema, web) for c in self.clients]
+        return {m: sum(w[m] for w in each) for m in each[0]}
 
     def complete(self, system: str, task: str, schema: dict, web: bool) -> Completion:
         attempts: list[Attempt] = []

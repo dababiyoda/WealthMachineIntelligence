@@ -57,7 +57,7 @@ def test_cli_round_trip_and_refusal(tmp_path, capsys):
     assert main(["--db", db, "open_mission", json.dumps(MISSION)]) == 0
     capsys.readouterr()
     assert main(["--db", db, "record_collection",
-                 json.dumps({"mission_id": "M-1", "amount_usd": 600, "synthetic": False})]) == 1
+                 json.dumps({"mission_id": "M-1", "by": "Aurelius", "amount_usd": 600, "synthetic": False})]) == 1
     assert "promise is not cash" in json.loads(capsys.readouterr().out)["refused"]
     assert main(["--db", db, "status"]) == 0
     out = json.loads(capsys.readouterr().out)

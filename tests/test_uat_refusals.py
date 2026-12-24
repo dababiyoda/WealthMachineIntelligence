@@ -11,6 +11,7 @@ import pytest
 from src.services import uat_governor, uat_store
 from src.services.uat_governor import GovernorRefusal, Policy, govern
 from src.services.uat_missions import ControlRecord, MissionRefusal, validate_roster
+from src.services.uat_refusal import Refusal
 from src.services.uat_store import UATStore
 from src.services.uat_swarm import Agent, Outcome, SwarmLedger, SwarmRefusal, utc
 from tests.test_uat_missions import NOW, _contract, _running
@@ -121,8 +122,9 @@ def test_review_decision_and_money_refusals():
         rec.decide(m.mission_id, "MAYBE", "Alfonso", "r")
     with pytest.raises(MissionRefusal, match="rationale"):
         rec.decide(m.mission_id, "PARK", "Alfonso", "")
-    with pytest.raises(MissionRefusal, match="positive"):
-        rec.record_collection(m.mission_id, 0, "ref", synthetic=True)
+    for amount in (0, -5, float("nan"), float("inf"), 0.001, True, "10"):
+        with pytest.raises(Refusal, match="positive|finite|whole cents"):
+            rec.record_collection(m.mission_id, amount, "ref", synthetic=True)
     with pytest.raises(MissionRefusal, match="no evidence"):
         rec.record_collection(m.mission_id, 10, "", synthetic=True)
     with pytest.raises(MissionRefusal, match="cannot record real cash"):
@@ -146,7 +148,7 @@ def test_swarm_refusals():
     with pytest.raises(SwarmRefusal, match="unknown grade"):
         led.record(Outcome(agent_id="concord-grok", mission_id="M", stage="s", accepted=True,
                            grade="glowing", reviewer_id="check:x", at=utc(2026, 10, 1)))
-    with pytest.raises(SwarmRefusal, match="negative"):
+    with pytest.raises(Refusal, match="negative"):
         led.contribution_plan("M", -1)
 
 
@@ -191,11 +193,12 @@ def test_every_store_op_round_trips_through_the_ledger(tmp_path):
                    "from_bot": "Concord", "to_bot": "Daedalus", "outcome": "o",
                    "requested_action": "build", "acceptance_criterion": "c"})
     ex("respond_handoff", {"mission_id": m, "bot": "Daedalus", "accept": False, "reason": "no price"})
-    ex("authorize_effect", {"mission_id": m, "action": "draft"})
+    ex("authorize_effect", {"mission_id": m, "action": "draft", "by": "Concord"})
     with pytest.raises(MissionRefusal, match="absent permission"):
-        ex("authorize_effect", {"mission_id": m, "action": "send"})
-    ex("record_effect_result", {"mission_id": m, "action": "draft", "status": "confirmed"})
-    ex("record_collection", {"mission_id": m, "amount_usd": 25, "evidence_ref": "stripe:test",
+        ex("authorize_effect", {"mission_id": m, "action": "send", "by": "Concord"})
+    ex("record_effect_result", {"mission_id": m, "action": "draft", "status": "confirmed", "by": "Veritas",
+                                "postcondition": "the file is there and its hash matches"})
+    ex("record_collection", {"mission_id": m, "by": "Aurelius", "amount_usd": 25, "evidence_ref": "stripe:test",
                              "synthetic": True})
     ex("record_outcome", {"agent_id": "concord-grok", "mission_id": m, "stage": "offer",
                           "accepted": True, "grade": "independent", "reviewer_id": "veritas-claude"})

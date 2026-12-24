@@ -39,7 +39,7 @@ def mission(s, mid="M", **kw):
 
 
 def collect(s, mid, evidence, synthetic=False):
-    s.execute("record_collection", {"mission_id": mid, "amount_usd": 500, "evidence_ref": evidence,
+    s.execute("record_collection", {"mission_id": mid, "by": "Aurelius", "amount_usd": 500, "evidence_ref": evidence,
                                     "synthetic": synthetic})
 
 

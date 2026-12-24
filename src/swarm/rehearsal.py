@@ -378,7 +378,7 @@ class CommercialRehearsal:
         if charge_id in self.collected:
             raise RehearsalRefusal(f"{charge_id} is already collected; no double count")
         out = self.store.execute("record_collection", {
-            "mission_id": self.mission_id, "amount_usd": _usd(c["captured"]),
+            "mission_id": self.mission_id, "by": "Aurelius", "amount_usd": _usd(c["captured"]),
             "evidence_ref": evidence_ref or charge_id, "synthetic": True})
         self.collected[charge_id] = c["captured"]
         return out["result"]

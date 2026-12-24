@@ -38,6 +38,9 @@ from collections import defaultdict
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 
+from src.services.uat_policy import usd
+from src.services.uat_refusal import Refusal
+
 GRADE_WEIGHT = {"internal": 0.0, "deterministic": 0.5, "independent": 1.0, "external": 2.0}
 REJECTION_PENALTY = 2.0                  # a rejection costs twice what an acceptance earns
 HALF_LIFE_DAYS = 30.0                    # standing must keep being re-earned
@@ -54,7 +57,7 @@ TIERS = (
 )
 
 
-class SwarmRefusal(ValueError):
+class SwarmRefusal(Refusal):
     """The ledger refuses an inadmissible record. Fails closed."""
 
 
@@ -99,13 +102,13 @@ class SwarmLedger:
     # -- membership ------------------------------------------------------
     def register(self, agent: Agent) -> Agent:
         if agent.agent_id in self.agents:
-            raise SwarmRefusal(f"{agent.agent_id} already registered")
+            raise SwarmRefusal("precondition_failed", f"{agent.agent_id} already registered")
         self.agents[agent.agent_id] = agent
         return agent
 
     def _agent(self, agent_id: str) -> Agent:
         if agent_id not in self.agents:
-            raise SwarmRefusal(f"unknown agent {agent_id}")
+            raise SwarmRefusal("missing_or_expired_identity", f"unknown agent {agent_id}")
         return self.agents[agent_id]
 
     # -- proof grading -----------------------------------------------------
@@ -128,13 +131,14 @@ class SwarmLedger:
     def record(self, outcome: WorkAcceptance) -> WorkAcceptance:
         agent = self._agent(outcome.agent_id)
         if outcome.grade not in GRADE_WEIGHT:
-            raise SwarmRefusal(f"unknown grade {outcome.grade!r}")
+            raise SwarmRefusal("malformed", f"unknown grade {outcome.grade!r}")
         if outcome.reviewer_id == agent.agent_id:
-            raise SwarmRefusal("an agent cannot review its own work")
+            raise SwarmRefusal("self_approval", "an agent cannot review its own work")
         if not outcome.reviewer_id.startswith(("external:", "check:")):
             reviewer = self._agent(outcome.reviewer_id)
             if reviewer.principal == agent.principal and agent.principal != "UAT":
-                raise SwarmRefusal("a member's agents cannot review each other for credit")
+                raise SwarmRefusal("conflict_of_interest_not_resolved",
+                                   "a member's agents cannot review each other for credit")
         self.outcomes.append(outcome)
         return outcome
 
@@ -192,7 +196,7 @@ class SwarmLedger:
             if active.get(a.agent_id, 0) < t["max_concurrent"]:
                 pool.append((a.agent_id, t))
         if not pool:
-            raise SwarmRefusal(f"no eligible agent with capacity for {slot}/{stage}")
+            raise SwarmRefusal("precondition_failed", f"no eligible agent with capacity for {slot}/{stage}")
         bucket = int(hashlib.sha256(mission_id.encode()).hexdigest(), 16) % EXPLORE_EVERY
         if bucket == 0 and len(pool) > 1:
             agent_id, t = min(pool, key=lambda p: (p[1]["evidence"], p[0]))
@@ -212,8 +216,7 @@ class SwarmLedger:
         (operating, reserve floor, regenerative share). The output is a plan
         that requires human ratification; it never moves money.
         """
-        if distributable_usd < 0:
-            raise SwarmRefusal("cannot distribute a negative amount")
+        distributable_usd = usd(distributable_usd, "a distribution", zero=True)
         units: dict[str, float] = defaultdict(float)
         for o in self.outcomes:
             if o.mission_id != mission_id or not o.accepted:

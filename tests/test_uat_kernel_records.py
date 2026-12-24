@@ -65,7 +65,7 @@ def _decided(tmp_path, synthetic):
         s.execute("transition", {"mission_id": "M", "state": state, "by": "Concord"})
     s.execute("review", {"mission_id": "M", "reviewer": "Veritas", "criteria_met": True,
                          "claims": [{"claim": "c", "evidence": ["https://a.example/1"]}]})
-    s.execute("record_collection", {"mission_id": "M", "amount_usd": 500, "evidence_ref": "bank:1",
+    s.execute("record_collection", {"mission_id": "M", "by": "Aurelius", "amount_usd": 500, "evidence_ref": "bank:1",
                                     "synthetic": synthetic})
     s.execute("decide", {"mission_id": "M", "verb": "VALIDATE", "by": "Hegemony", "rationale": "r"})
     return s

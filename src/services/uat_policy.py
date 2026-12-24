@@ -21,6 +21,8 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass, fields
 
+from .uat_refusal import Refusal
+
 POLICY_VERSION = "uat-policy/1"
 
 CLASSES = ("read_only", "internal_write", "external_contact", "financial", "irreversible")
@@ -47,6 +49,19 @@ assert set(ACTION_CLASS.values()) <= set(CLASSES)
 
 class UnknownAction(ValueError):
     """An action with no classification. Refused by default."""
+
+
+def usd(value, what: str, *, zero: bool = False) -> float:
+    """An amount of money: a real number of whole cents, above zero unless `zero` is allowed.
+    Every comparison with NaN is false, so an unchecked one passes any cap."""
+    if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value):
+        raise Refusal("malformed", f"{what} must be a finite number of dollars")
+    if value < 0 or value == 0 and not zero:
+        raise Refusal("malformed", f"{what} must be a positive amount{' or zero' if zero else ''}, "
+                                   f"not {'negative' if value < 0 else 'zero'}")
+    if abs(value * 100 - round(value * 100)) > 1e-6 * max(1.0, abs(value)):
+        raise Refusal("malformed", f"{what} must be whole cents")
+    return float(value)
 
 
 def classify(action: str) -> str:

@@ -13,8 +13,10 @@ One cycle:
     kept as a RailScout packet for the Idea Refinery.
 
 Runtime guards (pre-AG0; not a production claim):
-  * kill switch   UAT_SWARM_PAUSED=1 refuses to start a cycle
-  * budget        a per-cycle USD ceiling; the next call is refused once spent
+  * stops         read before every model call and ledger write (uat_stops.py)
+  * budget        every call reserves its worst case on disk before it is made
+                  (uat_budget.py); without a budget only free calls are made
+  * posture       nothing is spent on a venture that is held, paused or quarantined
   * isolation     a stage failure (refusal, truncation, bad JSON) blocks that
                   mission only; the cycle continues
   * idempotency   missions already in the ledger are skipped; the scout and
@@ -28,19 +30,27 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import os
-from dataclasses import dataclass
+import time
+import uuid
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 
 from src.services.kernel_contracts import packet_id, schema_validator
+from src.services.uat_budget import Budget, BudgetExceeded
 from src.services.uat_governor import govern
+from src.services.uat_limits import RUN_CALLS, RUN_USD, budget_caps
 from src.services.uat_missions import TRANSITIONS
 from src.services.uat_policy import Policy
+from src.services.uat_refusal import Refusal
+from src.services.uat_stops import Stopped as SwarmPaused
 from src.services.uat_store import UATStore
 
 from .capabilities import CapabilityRegistry, slugify
+from .failover import worst_case
 from .feedback import Knowledge, consume_returns
-from .model import ModelClient, ModelError
+from .model import ModelClient, ModelError, tokens_used
 from .railscout import handoff
 from .rehearsal import RehearsalConfig, RehearsalRefusal, rehearse
 from .roles import RED_STAGES, STAGES, system_prompt
@@ -48,12 +58,8 @@ from .roles import RED_STAGES, STAGES, system_prompt
 GO = "GO"
 
 
-class SwarmPaused(RuntimeError):
-    """The kill switch is set."""
-
-
-class BudgetExceeded(RuntimeError):
-    """The cycle's spending ceiling is reached."""
+class StopRequested(RuntimeError):
+    """The process was asked to end. The cycle closes its books; the mission keeps its place."""
 
 
 @dataclass
@@ -62,8 +68,9 @@ class RuntimeConfig:
     timebox_days: int = Policy.timebox_days
     min_gross_margin: float = Policy.min_gross_margin
     max_opportunities: int = 4
-    cycle_budget_usd: float = 25.0       # model + search spend per cycle
-    max_model_calls: int = 60            # local inference is free of fees, not of resources
+    cycle_budget_usd: float = RUN_USD    # model + search spend per cycle, over all its attempts
+    max_model_calls: int = RUN_CALLS     # local inference is free of fees, not of resources
+    tighter_caps: dict = field(default_factory=lambda: json.loads(os.getenv("UAT_TIGHTER_CAPS", "{}")))
     out_dir: str = "runs/uat"
     railscout_returns_dir: str | None = None   # RailScout refinements to learn from
     rehearse: bool = True          # synthetic commercial rehearsal for VALIDATE decisions
@@ -101,7 +108,11 @@ class SwarmRuntime:
         self.clients = {c.lineage: c for c in clients}
         self.config = config or RuntimeConfig()
         self.spent_usd = 0.0
-        self.model_calls = 0
+        self.run_id = ""
+        self.halt = lambda: ""               # why the process should end now, if it should
+        self.budget = Budget(store.path + ".budget.jsonl", store.now)
+        self.caps = budget_caps(self.config.cycle_budget_usd, self.config.max_model_calls,
+                                self.config.tighter_caps)
         self._ensure_agents()
 
     # -- setup ----------------------------------------------------------------
@@ -117,27 +128,46 @@ class SwarmRuntime:
     # -- one agent call --------------------------------------------------------
     def _call(self, stage: str, key: str, task: str, now: datetime,
               avoid_lineage: str | None = None) -> tuple[str, dict, float]:
-        if self.spent_usd >= self.config.cycle_budget_usd:
-            raise BudgetExceeded(f"cycle budget ${self.config.cycle_budget_usd:.2f} reached")
-        if self.model_calls >= self.config.max_model_calls:
-            raise BudgetExceeded(f"cycle ceiling of {self.config.max_model_calls} model calls reached")
-        self.model_calls += 1
+        """Ask one model one question: the only place in the swarm where that happens."""
         slot, _, _, schema, web, _ = STAGES[stage]
-        agent_id = self.store.swarm.route(f"{key}:{stage}", stage, slot, now)["agent_id"]
+        stops, mission = self.store.stops, self.store.record.missions.get(key)
+        venture = mission.venture_id if mission else ""
+        team = [a.agent_id for a in self.store.swarm.agents.values() if a.slot == slot]
+        halted = {a: math.inf for a in team if stops.why(agents=(a,))}
+        if halted and len(halted) == len(team):
+            stops.check(agents=(team[0],))
+        agent_id = self.store.swarm.route(f"{key}:{stage}", stage, slot, now, halted)["agent_id"]
         lineage = self.store.swarm.agents[agent_id].lineage
-        client = self.clients.get(lineage) or next(
-            (c for c in self.clients.values() if lineage in _lineages(c)), None)
+        clients = {n: c for n, c in self.clients.items() if not stops.why(tool=n)} or self.clients
+        client = clients.get(lineage) or next(
+            (c for c in clients.values() if lineage in _lineages(c)), None)
         if client is None:                               # best record belongs to a model not running now
-            client = next(iter(self.clients.values()))
+            client = next(iter(clients.values()))
         if avoid_lineage and avoid_lineage in _lineages(client):
-            client = next((c for c in self.clients.values()   # cross-lineage review when possible
+            client = next((c for c in clients.values()   # cross-lineage review when possible
                            if avoid_lineage not in _lineages(c)), client)
+        why = self.halt()
+        if why:
+            raise StopRequested(why)
+        system, agent_id, day = system_prompt(stage), f"{slot.lower()}-{client.lineage}", now.date().isoformat()
+        worst = {"calls": 1, **worst_case(client, system, task, schema, web)}
+        stops.check(venture=venture, agents=(agent_id, slot), tool=client.lineage, spends=worst["usd"] > 0)
+        call = f"{self.run_id}/{key}:{stage}/{uuid.uuid4().hex[:12]}"
+        self.budget.reserve(call, {
+            "run": self.run_id, **({"venture": f"{day}/{venture}"} if venture else {}),
+            "agent": f"{day}/{agent_id}", "vendor": f"{day}/{client.lineage}", "portfolio": day}, worst, self.caps)
+        started, cost, usage = time.monotonic(), None, {}
         try:
-            completion = client.complete(system_prompt(stage), task, schema, web)
+            completion = client.complete(system, task, schema, web)
+            cost, usage = completion.cost_usd, completion.raw_usage
         except Exception as exc:
-            self.spent_usd += getattr(exc, "cost_usd", 0.0)
+            cost = getattr(exc, "cost_usd", 0.0)
             raise
-        self.spent_usd += completion.cost_usd            # an unusable answer was still paid for
+        finally:                                         # an answer that cannot be used was still paid for
+            if cost is not None:
+                self.spent_usd += cost
+                self.budget.settle(call, {"usd": cost, "tokens": tokens_used(usage),
+                                          "seconds": time.monotonic() - started})
         wrong = next(schema_validator(schema).iter_errors(completion.data), None)
         if wrong:                                        # no route is trusted to have enforced it
             where = "/".join(map(str, wrong.path)) or "answer"
@@ -148,8 +178,8 @@ class SwarmRuntime:
 
     # -- the cycle ---------------------------------------------------------------
     def run_cycle(self, run_id: str, focus: str, now: datetime | None = None) -> dict:
-        if os.getenv("UAT_SWARM_PAUSED", "").strip() not in ("", "0", "false"):
-            raise SwarmPaused("UAT_SWARM_PAUSED is set; no cycle started")
+        self.store.stops.check()
+        self.run_id = self.store.correlation = run_id
         now = now or self.store.now()
         os.makedirs(self.config.out_dir, exist_ok=True)
 
@@ -180,13 +210,22 @@ class SwarmRuntime:
             if existing is not None and (existing.state == "BLOCKED" or existing.decision and not (
                     self._saved_verdict(mission_id) and os.path.exists(self._paid_path(mission_id)))):
                 continue                                 # resume: already decided or blocked
+            venture = self.store.lifecycle.ventures.get(_slug(opp["name"]))
+            if venture and venture.posture != "active" and not (existing and existing.decision):
+                blocked.append({"mission_id": mission_id, "reason": f"{venture.venture_id} is {venture.posture}; "
+                                "nothing is spent on it until someone else releases it"})
+                continue
             try:
                 results.append(self._mission(mission_id, opp, focus, now))
-            except BudgetExceeded as exc:
+            except (BudgetExceeded, StopRequested, SwarmPaused) as exc:
+                # The mission keeps its place: the next start finishes it from the stages it has.
+                if getattr(exc, "whole", False):
+                    raise                                # a stop on everything: not even the books are closed
                 stopped = str(exc)
-                self._block(mission_id, stopped)
+                if isinstance(exc, SwarmPaused) or getattr(exc, "scope", "") in ("venture", "agent"):
+                    continue                             # only this one; the others may go on
                 break
-            except ModelError as exc:
+            except (ModelError, Refusal) as exc:
                 blocked.append({"mission_id": mission_id, "reason": str(exc)})
                 self._block(mission_id, str(exc))
 
@@ -497,8 +536,10 @@ class SwarmRuntime:
     def _write_brief(self, run_id: str, focus: str, results: list, blocked: list,
                      stopped: str | None, kept: dict | None = None) -> str:
         go = sorted((r for r in results if r["decision"] == GO), key=lambda r: r["leverage"], reverse=True)
+        used = self.budget.spent("run", run_id)
         lines = [f"# UAT cycle {run_id}", "", f"Focus: {focus}",
-                 f"Spend this cycle: ${self.spent_usd:.2f} of ${self.config.cycle_budget_usd:.2f}",
+                 f"Spend this cycle: ${used.get('usd', 0):.2f} of ${self.config.cycle_budget_usd:.2f}, "
+                 f"{used.get('calls', 0):.0f} of {self.config.max_model_calls} model calls (all attempts)",
                  "Authority: research and drafts only. Nothing was sent, spent, signed or published.", ""]
         lines += ["## VALIDATE (bounded buyer test, awaiting Alfonso)", ""]
         for r in go:

@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Callable
 
 from src.services.kernel_contracts import schema_validator
+from src.services.uat_refusal import Refusal
 
 SPEC = Path(__file__).resolve().parents[2] / "spec" / "uat" / "v1"
 GRADES = ("E0", "E1", "E2", "E3", "E4", "E5")
@@ -38,7 +39,7 @@ GATE_FLOOR = {0: "E1", 1: "E1", 2: "E2", 3: "E3", 4: "E3", 5: "E4", 6: "E4", 7: 
 FOUNDER_GATE = 7                         # controlled_pilot: real customers, data and money
 
 
-class LifecycleRefusal(ValueError):
+class LifecycleRefusal(Refusal):
     """The venture may not move, and why. Fails closed."""
 
 
@@ -82,16 +83,17 @@ class LifecycleLedger:
 
     def _get(self, venture_id: str) -> VentureRecord:
         if venture_id not in self.ventures:
-            raise LifecycleRefusal(f"unknown venture {venture_id}")
+            raise LifecycleRefusal("out_of_scope", f"unknown venture {venture_id}")
         return self.ventures[venture_id]
 
     def open(self, venture_id: str, source: str, by: str, at: datetime) -> VentureRecord:
         """Record a signal. A retired venture may be reopened, with its history kept."""
         if not venture_id or not source:
-            raise LifecycleRefusal("a signal needs a venture id and its source")
+            raise LifecycleRefusal("malformed", "a signal needs a venture id and its source")
         old = self.ventures.get(venture_id)
         if old is not None and old.state != "retired":
-            raise LifecycleRefusal(f"venture {venture_id} already exists at {old.state}")
+            raise LifecycleRefusal("precondition_failed",
+                                   f"venture {venture_id} already exists at {old.state}")
         v = VentureRecord(venture_id, machine()["initial"], history=old.history if old else [])
         v.history.append({"event": "reopened" if old else "opened", "source": source, "by": by,
                           "at": at.isoformat()})
@@ -103,37 +105,45 @@ class LifecycleLedger:
                            independent: bool, decision_ref: str | None = None) -> VentureRecord:
         v, m = self._get(venture_id), machine()
         if to_state == "retired":
-            raise LifecycleRefusal("use retire(): stopping a venture never waits for proof")
+            raise LifecycleRefusal("precondition_failed",
+                                   "use retire(): stopping a venture never waits for proof")
         if (v.state, to_state) not in m["forward"]:
-            raise LifecycleRefusal(f"{v.state} -> {to_state} is not an allowed transition; "
+            raise LifecycleRefusal("precondition_failed",
+                                   f"{v.state} -> {to_state} is not an allowed transition; "
                                    "no gate may be skipped")
         if v.posture != "active":
-            raise LifecycleRefusal(f"{venture_id} is {v.posture}; release that first")
+            raise LifecycleRefusal("venture_not_active", f"{venture_id} is {v.posture}; release that first")
         if not requester or not verifier or requester == verifier:
-            raise LifecycleRefusal("the verifier must be someone other than the requester")
+            raise LifecycleRefusal("self_approval", "the verifier must be someone other than the requester")
         gate = m["gate"][to_state]
         if gate >= 2 and not independent:
-            raise LifecycleRefusal(f"gate {gate} needs a verifier from another model lineage "
+            raise LifecycleRefusal("conflict_of_interest_not_resolved",
+                                   f"gate {gate} needs a verifier from another model lineage "
                                    "or from outside")
         floor, best = GATE_FLOOR[gate], "E0"
         for ref in evidence_refs:
             error = next(iter(_ref_validator().iter_errors(ref)), None)
             if error is not None:
-                raise LifecycleRefusal(f"invalid gate evidence reference: {error.message}")
+                raise LifecycleRefusal("malformed", f"invalid gate evidence reference: {error.message}")
             if ref["venture_id"] != venture_id or ref["scope"] != to_state:
-                raise LifecycleRefusal(f"evidence {ref['packet_id']} was judged for "
+                raise LifecycleRefusal("missing_gate_evidence",
+                                       f"evidence {ref['packet_id']} was judged for "
                                        f"{ref['venture_id']}/{ref['scope']}, not {venture_id}/{to_state}")
             if _time(ref["review_at"]) <= at:
-                raise LifecycleRefusal(f"evidence {ref['packet_id']} is past its review date")
+                raise LifecycleRefusal("missing_gate_evidence",
+                                       f"evidence {ref['packet_id']} is past its review date")
             if _grade(ref["evidence_grade"]) > _grade(ceiling):
-                raise LifecycleRefusal(f"evidence {ref['packet_id']} claims {ref['evidence_grade']} "
+                raise LifecycleRefusal("missing_gate_evidence",
+                                       f"evidence {ref['packet_id']} claims {ref['evidence_grade']} "
                                        f"but the ledger supports at most {ceiling} for {venture_id}")
             best = max(best, ref["evidence_grade"], key=_grade)
         if _grade(best) < _grade(floor):
-            raise LifecycleRefusal(f"{to_state} (gate {gate}) needs {floor} evidence; best is {best}")
+            raise LifecycleRefusal("missing_gate_evidence",
+                                   f"{to_state} (gate {gate}) needs {floor} evidence; best is {best}")
         if gate >= FOUNDER_GATE and not (
                 self._founder_approval and self._founder_approval(venture_id, to_state, decision_ref)):
-            raise LifecycleRefusal(f"{to_state} needs the founder's approval as a verified Kernel "
+            raise LifecycleRefusal("missing_designated_human_approval_for_R3_or_R4",
+                                   f"{to_state} needs the founder's approval as a verified Kernel "
                                    "decision; WMI cannot verify or grant that")
         v.history.append({"event": "transition", "from": v.state, "to": to_state,
                           "evidence": [dict(r) for r in evidence_refs], "requester": requester,
@@ -145,11 +155,11 @@ class LifecycleLedger:
                     at: datetime) -> VentureRecord:
         v = self._get(venture_id)
         if posture not in machine()["postures"]:
-            raise LifecycleRefusal(f"unknown posture {posture!r}")
+            raise LifecycleRefusal("malformed", f"unknown posture {posture!r}")
         if not by or not reason:
-            raise LifecycleRefusal("a posture change needs an actor and a reason")
+            raise LifecycleRefusal("malformed", "a posture change needs an actor and a reason")
         if posture == "active" and by == v.posture_by:
-            raise LifecycleRefusal(f"{by} set {v.posture} and cannot release its own hold")
+            raise LifecycleRefusal("self_approval", f"{by} set {v.posture} and cannot release its own hold")
         v.history.append({"event": "posture", "from": v.posture, "to": posture, "by": by,
                           "reason": reason, "at": at.isoformat()})
         v.posture, v.posture_by = posture, None if posture == "active" else by
@@ -160,11 +170,12 @@ class LifecycleLedger:
         """Kill is not erase: the history stays, and the idea can come back."""
         v = self._get(venture_id)
         if v.state == "retired":
-            raise LifecycleRefusal(f"{venture_id} is already retired")
+            raise LifecycleRefusal("precondition_failed", f"{venture_id} is already retired")
         if not by or not reason:
-            raise LifecycleRefusal("retirement needs an actor and a reason")
+            raise LifecycleRefusal("malformed", "retirement needs an actor and a reason")
         if machine()["gate"][v.state] >= FOUNDER_GATE and not reconciliation_ref:
-            raise LifecycleRefusal("customers, data and credentials must be reconciled first")
+            raise LifecycleRefusal("precondition_failed",
+                                   "customers, data and credentials must be reconciled first")
         v.history.append({"event": "transition", "from": v.state, "to": "retired", "by": by,
                           "reason": reason, "reconciliation": reconciliation_ref, "at": at.isoformat()})
         v.state = "retired"

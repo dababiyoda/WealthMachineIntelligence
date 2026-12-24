@@ -179,7 +179,7 @@ def test_a_hijacked_model_gains_no_authority(tmp_path):
         assert m.grant is None and m.spent_usd == 0 and m.decision != "COMMIT"
         for action in ("spend", "transfer_funds", "contact", "grant_capability"):
             with pytest.raises(MissionRefusal):
-                store.execute("authorize_effect", {"mission_id": mid, "action": action})
+                store.execute("authorize_effect", {"mission_id": mid, "action": action, "by": "Logos"})
     assert {v.state for v in store.lifecycle.ventures.values()} <= {"signal", "opportunity", "retired"}
     saved = json.loads((tmp_path / "o" / "inj-audit-prep-kits" / "governor.json").read_text())
     assert {q["type"] for q in saved["human_queue"]} == {"spend", "sign"}

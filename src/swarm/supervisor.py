@@ -7,7 +7,9 @@ What it adds around SwarmRuntime, without changing the runtime:
 
   single instance   an fcntl lock on <state-dir>/supervisor.lock; a second
                     instance exits with code 3 and touches nothing
-  kill switch       UAT_SWARM_PAUSED=1: no cycle starts (exit 0, recorded)
+  stops             any stop in src/services/uat_stops.py: no cycle starts (exit 0,
+                    recorded), and one set while a cycle runs ends it before its
+                    next model call or ledger write
   resource guard    refuses to start when free disk under the state dir is
                     below --min-free-mb (exit 4); records peak RSS per cycle
   heartbeat         <state-dir>/supervisor-heartbeat.json, refreshed at every
@@ -24,13 +26,12 @@ What it adds around SwarmRuntime, without changing the runtime:
                     runtime on resume, from whichever step it reached, and is
                     reported as resuming
   graceful stop     SIGTERM/SIGINT set a stop flag. It is checked before every
-                    model call: the next call raises BudgetExceeded("stop
-                    requested"), which the runtime already handles by blocking
-                    the in-flight mission, writing the brief and RailScout
-                    outbox, and returning. So shutdown waits at most one model
-                    call (bounded by the client timeout), the ledger stays
-                    consistent, and the run id is kept for resume. In loop
-                    mode the flag also ends the wait between cycles.
+                    model call: the runtime then leaves the mission where it is,
+                    writes the brief and RailScout outbox, and returns. So
+                    shutdown waits at most one model call (bounded by the client
+                    timeout), the ledger stays consistent, and the next start
+                    finishes that mission without paying twice for the stages it
+                    had. In loop mode the flag also ends the wait between cycles.
 
 Exit codes: 0 ok / paused / stopped by signal with state saved, 1 crashed
 (state saved as "crashed"; restart resumes), 2 cycle incomplete (budget,
@@ -56,10 +57,12 @@ import tempfile
 import threading
 from datetime import datetime, timezone
 
+from src.services.uat_limits import RUN_CALLS, RUN_USD
 from src.services.uat_store import UATStore
 
+from .failover import is_paid, worst_case
 from .model import ModelError
-from .runtime import BudgetExceeded, RuntimeConfig, SwarmPaused, SwarmRuntime
+from .runtime import BudgetExceeded, RuntimeConfig, StopRequested, SwarmPaused, SwarmRuntime
 
 STATE = "supervisor-state.json"
 HEARTBEAT = "supervisor-heartbeat.json"
@@ -131,7 +134,7 @@ class InstanceLock:
 
 
 class _Guarded:
-    """Wraps the runtime's client: honours the stop flag and beats the heart before each call."""
+    """Wraps the runtime's client: beats the heart before each call."""
 
     def __init__(self, client, supervisor: "Supervisor") -> None:
         self.client, self.sup = client, supervisor
@@ -142,9 +145,14 @@ class _Guarded:
     def last_served_lineage(self):
         return getattr(self.client, "last_served_lineage", None)
 
+    @property
+    def paid(self):
+        return is_paid(self.client)
+
+    def worst_case(self, system, task, schema, web):
+        return worst_case(self.client, system, task, schema, web)
+
     def complete(self, system, task, schema, web):
-        if self.sup.stop_requested.is_set():
-            raise BudgetExceeded("stop requested (SIGTERM/SIGINT); state saved for resume")
         self.sup.calls += 1
         self.sup.beat("model_call")
         return self.client.complete(system, task, schema, web)
@@ -187,10 +195,6 @@ class Supervisor:
                 "peak_rss_kb": peak_rss_kb(), "cpus": os.cpu_count()}
         return free_mb >= self.min_free_mb, info
 
-    @staticmethod
-    def paused() -> bool:
-        return os.getenv("UAT_SWARM_PAUSED", "").strip() not in ("", "0", "false")
-
     # -- recovery ---------------------------------------------------------------------
     def recover(self, store: UATStore, run_id: str) -> list[str]:
         """Missions a dead process left mid-flight. The runtime finishes them from any step."""
@@ -208,8 +212,10 @@ class Supervisor:
 
     # -- one cycle --------------------------------------------------------------------
     def tick(self) -> int:
-        if self.paused():
-            self.save(last_event="paused: UAT_SWARM_PAUSED is set; no cycle started")
+        store = UATStore(self.ledger_path, clock=self.clock)
+        stop = store.stops.why()
+        if stop:
+            self.save(last_event=f"paused: {stop}; no cycle started")
             return EXIT_OK
         ok, res = self.resources_ok()
         if not ok:
@@ -220,20 +226,22 @@ class Supervisor:
         self.run_id = run_id
         prior = self.state()
         attempts = int(prior.get("attempts", 0)) + 1 if resuming else 1
-        store = UATStore(self.ledger_path)
         finishing = self.recover(store, run_id) if resuming else []
         self.save(run_id=run_id, status="running", attempts=attempts, focus=self.focus,
                   started_at=self.clock().isoformat(), resumed=resuming,
                   resuming_interrupted_missions=finishing, resources=res)
         self.beat("cycle_start")
         clients = [_Guarded(c, self) for c in self.clients_factory()]
-        runtime = SwarmRuntime(store, clients, self.config)
         try:
+            runtime = SwarmRuntime(store, clients, self.config)
+            runtime.halt = lambda: ("stop requested (SIGTERM/SIGINT); state saved for resume"
+                                    if self.stop_requested.is_set() else "")
             result = runtime.run_cycle(run_id, self.focus)
-        except SwarmPaused as exc:
-            self.save(status="incomplete", last_event=f"paused mid-start: {exc}")
+        except SwarmPaused as exc:                       # every finished step is on record; nothing more is written
+            self.save(status="incomplete", last_event=f"paused: {exc}", peak_rss_kb=peak_rss_kb())
+            self.beat("paused")
             return EXIT_OK
-        except (BudgetExceeded, ModelError) as exc:      # e.g. scout could not run
+        except (BudgetExceeded, StopRequested, ModelError) as exc:      # e.g. scout could not run
             self.save(status="incomplete", last_event=f"cycle stopped before missions: {exc}",
                       peak_rss_kb=peak_rss_kb())
             self.beat("cycle_incomplete")
@@ -293,8 +301,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--once", action="store_true")
     p.add_argument("--interval", type=float, default=float(os.getenv("UAT_INTERVAL_SECONDS",
                                                                      "604800")))
-    p.add_argument("--budget", type=float, default=float(os.getenv("UAT_CYCLE_BUDGET_USD", "25")))
-    p.add_argument("--max-calls", type=int, default=int(os.getenv("UAT_MAX_MODEL_CALLS", "60")))
+    p.add_argument("--budget", type=float, default=float(os.getenv("UAT_CYCLE_BUDGET_USD", RUN_USD)))
+    p.add_argument("--max-calls", type=int, default=int(os.getenv("UAT_MAX_MODEL_CALLS", RUN_CALLS)))
     p.add_argument("--max-opps", type=int, default=4)
     p.add_argument("--min-free-mb", type=float, default=float(os.getenv("UAT_MIN_FREE_MB", "1024")))
     p.add_argument("--provider", default=os.getenv("UAT_MODEL_PROVIDER", "local"),
