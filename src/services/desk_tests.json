@@ -1,0 +1,33 @@
+{
+  "about": "Free tests of a venture claim on public records, run before anyone is contacted. A refuted claim lowers later verdicts on the same claim until a newer record replaces it. A record never raises a verdict and is never buyer evidence.",
+  "records": [
+    {
+      "id": "DT-2026-12-23-medicare-deadline-feed",
+      "claim": "Missed Medicare revalidation deadlines hurt enough active practices to support a paid deadline feed or audit.",
+      "status": "refuted",
+      "matches": [["credentialing", "revalidation", "provider enrollment"], ["deadline", "due date", "reminder", "alert", "feed", "monitor", "tracker", "audit", "calendar"]],
+      "finding": "Of 22,766 organisational enrollments due December 2025 to March 2026, 17.6% had left the CMS list by June 2026, against 4.6% of 262,175 with no due date. Only 18% of those that left were back by December 2026: about 3.2% of enrollments with a due date, roughly 2,200 a year nationwide. The rest look closed or abandoned.",
+      "measured": {"due": 22766, "left": 4002, "returned_share": 0.183, "control_due": 262175, "control_left_share": 0.046},
+      "threshold": "Chosen after seeing the data, not before: fewer than 1 in 20 deadlines ending in a lapse the practice then repairs.",
+      "sources": ["https://data.cms.gov/provider-characteristics/medicare-provider-supplier-enrollment/revalidation-due-date-list"],
+      "observed_on": "2026-12-23",
+      "scope": "Medicare organisational enrollments in the United States. No individual clinician has a due date after 2023 in the December 2026 file.",
+      "limits": ["Leaving the list is not proof of deactivation.", "A practice that re-enrolled under a new ID counts as not returned; a name match found about 1% of these.", "A lapse shorter than the gap between monthly files is invisible.", "Says nothing about CAQH, payer or state licence clocks, which are not public."],
+      "reopen_when": "Completed conversations show practices or billing firms paying for lapses on the clocks this data cannot see."
+    },
+    {
+      "id": "DT-2026-12-23-erate-invoice-rescue",
+      "claim": "Schools and libraries lose enough E-Rate money to missed invoice deadlines to support a rescue business.",
+      "status": "refuted",
+      "matches": [["e-rate"], ["invoice", "deadline", "rescue", "unclaimed", "reimbursement"]],
+      "finding": "Requests that expired with nothing paid total $40M to $60M a year (2022-2024), but 82% of that money, where service had started, belongs to entities that did collect on other requests. The pattern that looks like a real miss, internet service paid in a neighbouring year and nothing collected this year, covers about 337 entities and $4.7M a year; 109 of them have $10,000 or more at stake.",
+      "measured": {"likely_missed_entities_per_year": 337, "likely_missed_usd_per_year": 4690000, "entities_10k_or_more": 109},
+      "threshold": "Chosen after seeing the data, not before: a pool that a 10% fee on every dollar would turn into less than $1M a year.",
+      "sources": ["https://opendata.usac.org/d/qdmp-ygft"],
+      "observed_on": "2026-12-23",
+      "scope": "Funded requests, funding years 2022 to 2024, whose invoice deadline had passed by December 2026.",
+      "limits": ["The likely-miss pattern covers internet access only.", "The data cannot say why nothing was invoiced.", "Requests that were partly paid are not counted.", "Does not test full-service filing, where buyers already pay a median of $10,500 a year."],
+      "reopen_when": "Interviews show the entities that collect on some requests and not others did not choose to."
+    }
+  ]
+}

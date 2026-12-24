@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:uniimente:wealthmachine:uat:v1:gate-evidence-ref",
+  "title": "GateEvidenceRef",
+  "description": "WMI's overlay on a Kernel record: which venture and lifecycle state it supports, how strong it is, and when it must be looked at again. The evidence itself stays in the Kernel packet.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["packet_id", "evidence_grade", "venture_id", "scope", "review_at"],
+  "properties": {
+    "packet_id": {"type": "string", "format": "uuid", "description": "Kernel EvidencePacket or OpportunityPacket id"},
+    "evidence_grade": {"type": "string", "enum": ["E0", "E1", "E2", "E3", "E4", "E5"]},
+    "venture_id": {"type": "string", "minLength": 1},
+    "scope": {"type": "string", "minLength": 1, "description": "The lifecycle state id this evidence was judged for"},
+    "review_at": {"type": "string", "format": "date-time", "description": "After this moment the reference no longer supports a transition"}
+  }
+}

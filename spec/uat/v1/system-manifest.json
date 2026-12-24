@@ -1,0 +1,35 @@
+{
+  "spec_id": "uat-enterprise-operating-system",
+  "title": "UAT Enterprise System Specification",
+  "version": "1.0.0-draft",
+  "status": "normative-design-draft",
+  "effective_date": "2026-07-18",
+  "runtime_enforced": false,
+  "authority": "The machine-readable files in this manifest and docs/UAT_ENTERPRISE_SYSTEM_SPECIFICATION.md define the target contract. Repository tests enforce specification integrity only until the corresponding runtime acceptance gate is passed.",
+  "files": {
+    "normative_document": "docs/UAT_ENTERPRISE_SYSTEM_SPECIFICATION.md",
+    "venture_lifecycle": "spec/uat/v1/venture-lifecycle.json",
+    "agent_charters": "spec/uat/v1/agent-charters.json",
+    "approval_matrix": "spec/uat/v1/approval-matrix.json",
+    "threat_model": "spec/uat/v1/threat-model.json",
+    "evaluation_suite": "spec/uat/v1/evaluation-suite.json",
+    "production_acceptance_gates": "spec/uat/v1/production-acceptance-gates.json",
+    "gate_evidence_ref_schema": "spec/uat/v1/schemas/gate-evidence-ref.schema.json",
+    "implementation_map": "spec/uat/v1/implementation-map.json",
+    "kernel_evidence_schema": "contracts/kernel/evidence.schema.json",
+    "kernel_capability_grant_schema": "contracts/kernel/capability-grant.schema.json",
+    "kernel_decision_schema": "contracts/kernel/decision.schema.json",
+    "kernel_outcome_schema": "contracts/kernel/outcome.schema.json",
+    "kernel_event_schema": "contracts/kernel/event.schema.json",
+    "kernel_opportunity_packet_schema": "contracts/kernel/opportunity-packet.schema.json",
+    "kernel_venture_assessment_schema": "contracts/kernel/venture-assessment.schema.json",
+    "kernel_venture_cell_charter_schema": "contracts/kernel/venture-cell-charter.schema.json"
+  },
+  "kernel_owned": ["constitution", "authority matrix and reserved matters", "capability grants", "action proposals", "portfolio allocation", "financial execution", "kill-switch scopes", "outcome and provenance ledger"],
+  "non_claims": [
+    "This specification does not establish that the current repository is production-grade.",
+    "This specification does not establish a venture success probability.",
+    "This specification does not authorize autonomous spending, contracting, publication, incorporation, hiring, regulated activity, or production deployment.",
+    "Passing specification-integrity tests does not prove runtime security, reliability, legal compliance, or commercial viability."
+  ]
+}

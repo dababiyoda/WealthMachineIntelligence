@@ -26,6 +26,7 @@ from typing import Any
 from uuid import uuid4
 
 from src.network_my_networth.system import NetworkWealthEngine
+from src.services import desk_evidence
 from src.services.adversarial import build_cases, severe_unresolved
 from src.services.underwriting_critics import (
     adjudicate,
@@ -120,6 +121,8 @@ class OpportunityIntakeService:
 
     def _finalize(self, packet: dict[str, Any], report: dict[str, Any]) -> dict[str, Any]:
         assessment = self._to_assessment(packet, report)
+        assessment["go_no_go"], known = desk_evidence.cap_assessment(packet, assessment["go_no_go"])
+        assessment["reasons"] += known
         validate_assessment_wire(assessment)
 
         self._assessments[assessment["id"]] = assessment

@@ -1,0 +1,28 @@
+# UAT swarm: one supervised cycle (user unit). Installed by deploy/install.sh,
+# which replaces __RUN__ with the absolute path of deploy/run-cycle.sh.
+# Started by uat-swarm.timer; never enabled unless install.sh --enable is passed.
+[Unit]
+Description=UNIIMENTE UAT swarm cycle (research and drafts only; no execution authority)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+ExecStart=__RUN__
+# SIGTERM sets the supervisor's stop flag; it stops before the next model call.
+# Allow one local model call (LLM_TIMEOUT_SECONDS, default 300) plus margin.
+KillSignal=SIGTERM
+TimeoutStopSec=330
+# exit 1 = crash (state saved; restart resumes the same run id)
+# exit 2 = incomplete (budget/outage; resumes next timer run), 3 = another instance, 4 = low disk
+Restart=on-failure
+RestartSec=300
+RestartPreventExitStatus=2 3 4
+Nice=10
+IOSchedulingClass=idle
+MemoryHigh=80%
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=default.target

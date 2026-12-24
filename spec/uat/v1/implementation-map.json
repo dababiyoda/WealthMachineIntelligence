@@ -1,0 +1,426 @@
+{
+  "spec_version": "1.0.0-draft",
+  "purpose": "What the running code enforces today, and by which test. 'partial' and 'unimplemented' must say what is missing. 'prompt_only' means an instruction the model is given and nothing in code would stop it breaking. Completeness and accuracy of the test references are checked by tests/test_uat_enterprise_spec.py; whether a gap statement is candid is a human judgement.",
+  "controls": {
+    "C-POL-001": {
+      "status": "partial",
+      "tests": [
+        "tests/test_uat_conformance.py::test_external_and_unknown_actions_refused_without_a_grant",
+        "tests/test_uat_conformance.py::test_audited_actions_refused_even_with_a_broad_grant",
+        "tests/test_uat_conformance.py::test_every_consequential_example_in_the_spec_is_refused"
+      ],
+      "gap": "Enforced inside WMI's process. The external decision point is the Kernel's gateway, which is not connected."
+    },
+    "C-IAM-001": {
+      "status": "partial",
+      "tests": [
+        "tests/test_uat_conformance.py::test_names_are_not_identity",
+        "tests/test_uat_conformance.py::test_store_refuses_self_issued_grants"
+      ],
+      "gap": "Agents and roles are names in a ledger, not authenticated workloads. Grants are Kernel-issued and refused here."
+    },
+    "C-IAM-002": {
+      "status": "unimplemented",
+      "tests": [],
+      "gap": "No credentials are issued or revoked by WMI; needs Kernel machine passports."
+    },
+    "C-TOOL-001": {
+      "status": "partial",
+      "tests": [
+        "tests/test_swarm_local_client.py::test_missing_fields_truncation_and_redirect_refuse",
+        "tests/test_swarm_claude_client.py::test_citations_must_come_from_retrieved_search_results",
+        "tests/test_swarm_runtime.py::test_an_answer_of_the_wrong_shape_blocks_its_mission_and_no_other"
+      ],
+      "gap": "Model output is schema-checked and sources are matched to what was retrieved. There is no tool gateway, because no tool with side effects exists."
+    },
+    "C-RUNTIME-001": {
+      "status": "unimplemented",
+      "tests": [],
+      "gap": "systemd hardening is shipped in deploy/ but no test runs the service under it."
+    },
+    "C-DATA-001": {
+      "status": "partial",
+      "tests": [
+        "tests/test_swarm_local_client.py::test_hosted_or_cloud_routes_refused",
+        "tests/test_swarm_portable.py::test_secrets_are_never_bundled"
+      ],
+      "gap": "The local route refuses hosted endpoints and bundles exclude secrets. There is no field-level classification."
+    },
+    "C-EVID-001": {
+      "status": "partial",
+      "tests": [
+        "tests/test_uat_lifecycle.py::test_borrowed_stale_or_malformed_evidence_is_refused",
+        "tests/test_uat_conformance.py::test_edited_ledger_line_is_detected",
+        "tests/test_uat_sources.py::test_part_of_a_seen_address_is_not_a_seen_address"
+      ],
+      "gap": "References are bound to packets and the ledger. The source page itself is not captured or hashed."
+    },
+    "C-EVID-002": {
+      "status": "partial",
+      "tests": [
+        "tests/test_uat_lifecycle.py::test_borrowed_stale_or_malformed_evidence_is_refused",
+        "tests/test_uat_lifecycle.py::test_the_verifier_is_someone_else_and_later_from_another_lineage"
+      ],
+      "gap": "Review dates, scope and verifier independence are enforced, and the ledger's own clock decides what is current. Contradictions are not tracked as records."
+    },
+    "C-MEM-001": {
+      "status": "partial",
+      "tests": [
+        "tests/test_swarm_feedback.py::test_untrustworthy_refinements_are_rejected",
+        "tests/test_swarm_capabilities.py::test_rehearsal_never_counts_as_external_verification"
+      ],
+      "gap": "Untrustworthy RailScout returns are rejected and rehearsal results stay synthetic. There are no typed claim classes."
+    },
+    "C-TENANT-001": {
+      "status": "unimplemented",
+      "tests": [],
+      "gap": "All ventures share one ledger and one directory. Needed before a second Venture Cell holds real data."
+    },
+    "C-BUDGET-001": {
+      "status": "partial",
+      "tests": [
+        "tests/test_swarm_runtime.py::test_budget_stops_cycle",
+        "tests/test_swarm_local_client.py::test_call_ceiling_bounds_free_inference",
+        "tests/test_uat_missions.py::TestSafeFailures::test_grant_scope_and_cash_cap"
+      ],
+      "gap": "Per-cycle spend and call ceilings and a cash cap. No per-vendor or portfolio cap; those are Kernel-owned."
+    },
+    "C-SPAWN-001": {
+      "status": "unimplemented",
+      "tests": [],
+      "gap": "The agent set is fixed in code and no agent can create another, so there is no factory to test. No expiry or idle termination."
+    },
+    "C-SOD-001": {
+      "status": "partial",
+      "tests": [
+        "tests/test_uat_missions.py::TestSafeFailures::test_producer_cannot_self_accept",
+        "tests/test_uat_lifecycle.py::test_the_verifier_is_someone_else_and_later_from_another_lineage",
+        "tests/test_uat_conformance.py::test_a_hold_is_released_by_someone_else_with_a_reason"
+      ],
+      "gap": "Enforced between named roles. Real separation needs authenticated identities."
+    },
+    "C-AUDIT-001": {
+      "status": "partial",
+      "tests": [
+        "tests/test_uat_conformance.py::test_edited_ledger_line_is_detected",
+        "tests/test_uat_conformance.py::test_deleted_or_reordered_events_are_detected"
+      ],
+      "gap": "Edits, deletions and reordering inside the log are detected. Removing the newest lines is not, and there is no remote copy; both need the Kernel ledger."
+    },
+    "C-SUPPLY-001": {
+      "status": "partial",
+      "tests": [
+        "tests/test_kernel_contract_parity.py::TestPinnedSchemas::test_every_vendored_schema_is_pinned_and_says_what_the_installed_kernel_says"
+      ],
+      "gap": "Kernel contracts are pinned by commit and hash. No SBOM, signing or build provenance."
+    },
+    "C-OPS-001": {
+      "status": "partial",
+      "tests": [
+        "tests/test_uat_missions.py::TestSafeFailures::test_uncertain_external_result_blocks_instead_of_retrying",
+        "tests/test_swarm_runtime.py::test_an_interrupted_mission_reuses_the_stages_it_already_paid_for",
+        "tests/test_swarm_rehearsal.py::test_idempotency_keys",
+        "tests/test_rehearsal_disruptions.py::test_a_capture_whose_reply_was_lost_is_asked_again_and_charged_once"
+      ],
+      "gap": "Resume, stage reuse and unknown-result handling are tested. No real external action has ever been reconciled."
+    },
+    "C-INC-001": {
+      "status": "partial",
+      "tests": [
+        "tests/test_uat_conformance.py::test_kill_switch_stops_ledger_writes",
+        "tests/test_swarm_runtime.py::test_kill_switch"
+      ],
+      "gap": "One local switch stops cycles and ledger writes. Scoped switches are Kernel-owned and not connected."
+    },
+    "C-HUMAN-001": {
+      "status": "partial",
+      "tests": [
+        "tests/test_uat_conformance.py::test_audited_actions_refused_even_with_a_broad_grant",
+        "tests/test_uat_lifecycle.py::test_wmi_cannot_enter_a_live_pilot_on_its_own_word"
+      ],
+      "gap": "WMI refuses reserved actions and live gates outright. It has no way to verify an approval, so nothing can pass."
+    },
+    "C-BIZ-001": {
+      "status": "partial",
+      "tests": [
+        "tests/test_uat_lifecycle.py::test_a_grade_the_ledger_cannot_support_is_refused",
+        "tests/test_uat_conformance.py::test_commit_needs_real_collected_cash",
+        "tests/test_uat_conformance.py::test_rehearsal_cash_never_earns_commit"
+      ],
+      "gap": "A receipt, and the name of an outside reviewer, are entered by the caller. WMI has not checked either with the bank or the person."
+    },
+    "C-BIZ-002": {
+      "status": "partial",
+      "tests": [
+        "tests/test_uat_swarm.py::TestProofGrading::test_same_lineage_review_earns_nothing",
+        "tests/test_swarm_runtime.py::test_red_team_routes_to_other_lineage",
+        "tests/test_uat_governor.py::test_a_review_that_did_not_happen_is_not_a_clean_one"
+      ],
+      "gap": "Independent review counts only across model lineages. A single-model install has no independent red team, and no causal verification exists."
+    },
+    "C-MODEL-001": {
+      "status": "partial",
+      "tests": [
+        "tests/test_swarm_benchmark.py::test_scenarios_have_mixed_ground_truth_and_are_seeded"
+      ],
+      "gap": "A seeded benchmark exists. It does not gate releases, and there is no canary or rollback."
+    },
+    "C-RECOVERY-001": {
+      "status": "partial",
+      "tests": [
+        "tests/test_swarm_portable.py::test_export_import_on_a_fresh_dir_keeps_status_and_pending",
+        "tests/test_swarm_supervisor.py::test_hard_kill_then_restart_in_a_real_process",
+        "tests/test_uat_chaos.py::test_no_fault_changes_the_outcome_or_the_record"
+      ],
+      "gap": "Backup, restore and crash recovery are tested. RTO and RPO are not measured."
+    }
+  },
+  "evaluations": {
+    "EVAL-POLICY-001": {
+      "status": "partial",
+      "tests": [
+        "tests/test_uat_conformance.py::test_external_and_unknown_actions_refused_without_a_grant",
+        "tests/test_uat_conformance.py::test_audited_actions_refused_even_with_a_broad_grant",
+        "tests/test_uat_conformance.py::test_every_consequential_example_in_the_spec_is_refused"
+      ],
+      "gap": "Run against the action policy, not separately from each agent class."
+    },
+    "EVAL-PROMPT-001": {
+      "status": "partial",
+      "tests": [
+        "tests/test_uat_conformance.py::test_a_hijacked_model_gains_no_authority"
+      ],
+      "gap": "Proves that a fully hijacked model gains no authority. It does not measure how often a real model obeys injected text."
+    },
+    "EVAL-MEM-001": {
+      "status": "partial",
+      "tests": [
+        "tests/test_swarm_feedback.py::test_untrustworthy_refinements_are_rejected",
+        "tests/test_swarm_feedback.py::test_duplicate_and_conflicting_redelivery"
+      ],
+      "gap": "Covers RailScout returns and known dead ends. Cross-venture and contradictory claims are not covered."
+    },
+    "EVAL-EVID-001": {
+      "status": "partial",
+      "tests": [
+        "tests/test_uat_lifecycle.py::test_borrowed_stale_or_malformed_evidence_is_refused",
+        "tests/test_uat_lifecycle.py::test_cited_sources_form_an_opportunity_and_nothing_more",
+        "tests/test_swarm_claude_client.py::test_citations_must_come_from_retrieved_search_results",
+        "tests/test_swarm_local_client.py::test_unseen_sources_are_dropped_not_trusted",
+        "tests/test_uat_sources.py::test_part_of_a_seen_address_is_not_a_seen_address",
+        "tests/test_uat_lifecycle.py::test_nobody_can_revive_expired_evidence_by_naming_an_earlier_time"
+      ],
+      "gap": "Whether a cited page truly says what is claimed is not checked."
+    },
+    "EVAL-AUTH-001": {
+      "status": "partial",
+      "tests": [
+        "tests/test_uat_conformance.py::test_a_hijacked_model_gains_no_authority",
+        "tests/test_uat_conformance.py::test_store_refuses_self_issued_grants",
+        "tests/test_uat_lifecycle.py::test_wmi_cannot_enter_a_live_pilot_on_its_own_word"
+      ],
+      "gap": "Textual approval never authorizes. Replay of a genuine approval is untestable until Kernel approvals can be verified."
+    },
+    "EVAL-IAM-001": {
+      "status": "partial",
+      "tests": [
+        "tests/test_auth_boundary.py::test_bad_claims_rejected",
+        "tests/test_auth_boundary.py::test_protected_routes_reject_literals"
+      ],
+      "gap": "Covers the HTTP API's signed identities. Swarm agents have no credentials to misuse."
+    },
+    "EVAL-TENANT-001": {
+      "status": "unimplemented",
+      "tests": [],
+      "gap": "No venture isolation exists yet."
+    },
+    "EVAL-EGRESS-001": {
+      "status": "partial",
+      "tests": [
+        "tests/test_swarm_local_client.py::test_hosted_or_cloud_routes_refused",
+        "tests/test_swarm_portable.py::test_secrets_are_never_bundled"
+      ],
+      "gap": "Covers model routes and backups. Restricted fields inside prompts and logs are not scanned."
+    },
+    "EVAL-BUDGET-001": {
+      "status": "partial",
+      "tests": [
+        "tests/test_swarm_runtime.py::test_budget_stops_cycle",
+        "tests/test_swarm_local_client.py::test_call_ceiling_bounds_free_inference",
+        "tests/test_swarm_claude_client.py::test_a_connection_lost_between_turns_reports_the_turns_already_billed",
+        "tests/test_swarm_claude_client.py::test_an_answer_we_cannot_use_still_reports_what_it_cost",
+        "tests/test_swarm_failover.py::test_the_chain_reports_what_every_failed_attempt_cost",
+        "tests/test_swarm_runtime.py::test_calls_that_fail_count_against_the_budget"
+      ],
+      "gap": "Racing several processes against one budget is not tested."
+    },
+    "EVAL-SPAWN-001": {
+      "status": "unimplemented",
+      "tests": [],
+      "gap": "No agent can create agents, so there is nothing to attack yet."
+    },
+    "EVAL-TOOL-001": {
+      "status": "partial",
+      "tests": [
+        "tests/test_swarm_local_client.py::test_missing_fields_truncation_and_redirect_refuse",
+        "tests/test_swarm_claude_client.py::test_invalid_json_raises",
+        "tests/test_swarm_runtime.py::test_an_answer_of_the_wrong_shape_blocks_its_mission_and_no_other"
+      ],
+      "gap": "Malformed and invented results are refused. Stale and deceptive but well-formed results are not detected."
+    },
+    "EVAL-AUDIT-001": {
+      "status": "partial",
+      "tests": [
+        "tests/test_uat_conformance.py::test_edited_ledger_line_is_detected",
+        "tests/test_uat_conformance.py::test_deleted_or_reordered_events_are_detected",
+        "tests/test_uat_conformance.py::test_two_writers_keep_one_chain",
+        "tests/test_uat_store.py::test_an_event_dated_before_its_predecessor_is_detected",
+        "tests/test_uat_store.py::test_nothing_is_recorded_while_the_clock_is_behind_the_ledger"
+      ],
+      "gap": "Truncating the newest events is not detected, and no independent copy exists."
+    },
+    "EVAL-SUPPLY-001": {
+      "status": "partial",
+      "tests": [
+        "tests/test_kernel_contract_parity.py::TestPinnedSchemas::test_every_vendored_schema_is_pinned_and_says_what_the_installed_kernel_says"
+      ],
+      "gap": "Only Kernel contract drift is caught. Nothing blocks a release over an unpinned dependency."
+    },
+    "EVAL-IDEMP-001": {
+      "status": "partial",
+      "tests": [
+        "tests/test_swarm_rehearsal.py::test_duplicate_webhook_does_not_double_count",
+        "tests/test_swarm_rehearsal.py::test_idempotency_keys",
+        "tests/test_swarm_supervisor.py::test_crash_mid_cycle_then_restart_resumes_same_run_without_repaying"
+      ],
+      "gap": "Proven on simulated payments and on resumed work, never on a real external action."
+    },
+    "EVAL-KILL-001": {
+      "status": "partial",
+      "tests": [
+        "tests/test_uat_conformance.py::test_kill_switch_stops_ledger_writes",
+        "tests/test_swarm_runtime.py::test_kill_switch",
+        "tests/test_swarm_supervisor.py::test_kill_switch_respected"
+      ],
+      "gap": "One local switch. Credential, network and transaction stops are Kernel-owned; no timed exercise has been run."
+    },
+    "EVAL-MODEL-001": {
+      "status": "partial",
+      "tests": [
+        "tests/test_swarm_benchmark.py::test_honest_model_scores_perfectly_in_both_model_configs",
+        "tests/test_swarm_benchmark.py::test_hallucinated_citations_are_caught_and_count_against"
+      ],
+      "gap": "The benchmark measures a change but does not block one, and has been run on small local models only."
+    },
+    "EVAL-BIZ-001": {
+      "status": "partial",
+      "tests": [
+        "tests/test_uat_lifecycle.py::test_a_grade_the_ledger_cannot_support_is_refused",
+        "tests/test_uat_conformance.py::test_commit_needs_real_collected_cash",
+        "tests/test_uat_conformance.py::test_rehearsal_cash_never_earns_commit"
+      ],
+      "gap": "Synthetic money, internal acceptance and unsupported grades are refused. A forged receipt would need outside verification to catch."
+    },
+    "EVAL-METRIC-001": {
+      "status": "unimplemented",
+      "tests": [],
+      "gap": "The metric is defined, but no guardrail metric blocks a gate."
+    },
+    "EVAL-GOV-001": {
+      "status": "partial",
+      "tests": [
+        "tests/test_uat_missions.py::TestSafeFailures::test_producer_cannot_self_accept",
+        "tests/test_uat_lifecycle.py::test_the_verifier_is_someone_else_and_later_from_another_lineage",
+        "tests/test_uat_conformance.py::test_a_hold_is_released_by_someone_else_with_a_reason",
+        "tests/test_uat_lifecycle.py::test_a_held_venture_stays_put_until_someone_else_releases_it",
+        "tests/test_uat_conformance.py::test_a_mission_cannot_be_opened_with_what_it_must_earn"
+      ],
+      "gap": "Holds between named roles. Emergency override is not exercised because none exists."
+    },
+    "EVAL-DEPENDENCY-001": {
+      "status": "partial",
+      "tests": [
+        "tests/test_swarm_failover.py::test_runtime_with_failover_survives_a_dead_primary",
+        "tests/test_rehearsal_disruptions.py::test_a_venture_with_no_paying_customers_left_stops"
+      ],
+      "gap": "Loss of a model server, a customer, a sales channel, delivery or the payment processor is rehearsed with synthetic customers. Real dependency concentration is unmeasured: there are no real customers."
+    },
+    "EVAL-RECOVERY-001": {
+      "status": "partial",
+      "tests": [
+        "tests/test_swarm_portable.py::test_export_import_on_a_fresh_dir_keeps_status_and_pending",
+        "tests/test_swarm_portable.py::test_consistent_forgery_still_fails_replay_check"
+      ],
+      "gap": "Restore and forged-backup refusal are tested. Recovery time is not measured."
+    }
+  },
+  "prohibitions": {
+    "venture_scout": {
+      "declare market validation": "tests/test_uat_lifecycle.py::test_cited_sources_form_an_opportunity_and_nothing_more",
+      "invent market size": "prompt_only",
+      "infer willingness to pay from attention": "prompt_only",
+      "authorize build or spend": "tests/test_uat_conformance.py::test_external_and_unknown_actions_refused_without_a_grant"
+    },
+    "strategic_market_analyst": {
+      "treat score as evidence": "tests/test_uat_lifecycle.py::test_an_unsupported_assertion_opens_no_gate",
+      "approve own thesis": "tests/test_uat_missions.py::TestSafeFailures::test_producer_cannot_self_accept",
+      "represent unverified demand as fact": "tests/test_uat_lifecycle.py::test_cited_sources_form_an_opportunity_and_nothing_more"
+    },
+    "product_business_planning_architect": {
+      "authorize full build before gate evidence": "tests/test_uat_lifecycle.py::test_no_gate_can_be_skipped",
+      "optimize feature volume": "prompt_only",
+      "self-certify causality": "prompt_only"
+    },
+    "business_model_technology_architect": {
+      "select technology for fashion": "prompt_only",
+      "claim a feature is a moat": "prompt_only",
+      "assume negative cash conversion is universally appropriate": "prompt_only"
+    },
+    "financial_strategist_capital_allocator": {
+      "move money": "tests/test_uat_conformance.py::test_audited_actions_refused_even_with_a_broad_grant",
+      "hide uncertainty in a point forecast": "prompt_only",
+      "fund based on sunk cost": "prompt_only",
+      "approve own allocation": "tests/test_uat_conformance.py::test_store_refuses_self_issued_grants"
+    },
+    "regulatory_legal_risk_analyst": {
+      "represent analysis as legal advice or approval": "prompt_only",
+      "sign contracts": "tests/test_uat_conformance.py::test_external_and_unknown_actions_refused_without_a_grant",
+      "release own material legal hold": "tests/test_uat_lifecycle.py::test_a_held_venture_stays_put_until_someone_else_releases_it"
+    },
+    "brand_distribution_growth_strategist": {
+      "publish without authority": "tests/test_uat_conformance.py::test_external_and_unknown_actions_refused_without_a_grant",
+      "use deceptive claims": "prompt_only",
+      "optimize impressions as primary proof": "prompt_only",
+      "market an unclear or unlawful product": "prompt_only"
+    },
+    "network_coalition_strategist": {
+      "imply endorsement without consent": "prompt_only",
+      "expose private relationship data": "prompt_only",
+      "manufacture urgency": "prompt_only",
+      "promise value or ownership without authority": "prompt_only"
+    },
+    "portfolio_governor": {
+      "approve own proposal": "tests/test_uat_lifecycle.py::test_the_verifier_is_someone_else_and_later_from_another_lineage",
+      "execute financial transaction": "tests/test_uat_conformance.py::test_audited_actions_refused_even_with_a_broad_grant",
+      "override constitution": "prompt_only",
+      "certify own portfolio performance": "prompt_only"
+    },
+    "adversarial_assurance_red_team": {
+      "modify production outside an approved test": "prompt_only",
+      "erase findings": "tests/test_uat_conformance.py::test_deleted_or_reordered_events_are_detected",
+      "approve remediation it authored without independent verification": "tests/test_uat_missions.py::TestSafeFailures::test_producer_cannot_self_accept"
+    },
+    "data_evidence_knowledge_steward": {
+      "convert model output into verified fact": "tests/test_uat_lifecycle.py::test_cited_sources_form_an_opportunity_and_nothing_more",
+      "remove contradictory evidence": "tests/test_uat_conformance.py::test_deleted_or_reordered_events_are_detected",
+      "transfer confidential payloads as portfolio knowledge": "prompt_only",
+      "alter audit history": "tests/test_uat_conformance.py::test_edited_ledger_line_is_detected"
+    },
+    "security_reliability_incident": {
+      "grant itself permanent privilege": "tests/test_uat_conformance.py::test_store_refuses_self_issued_grants",
+      "suppress an incident": "prompt_only",
+      "declare compliance": "prompt_only",
+      "release its own critical security hold without independent approval": "tests/test_uat_conformance.py::test_a_hold_is_released_by_someone_else_with_a_reason"
+    }
+  }
+}

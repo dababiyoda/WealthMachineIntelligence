@@ -31,3 +31,8 @@ dev = [
     "pytest>=8.2.2",
     "pytest-asyncio>=0.23.5",
 ]
+
+[tool.pytest.ini_options]
+markers = [
+    "uat_eval(id): this test is evidence for the named evaluation in spec/uat/v1/evaluation-suite.json",
+]
