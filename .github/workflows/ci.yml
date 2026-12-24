@@ -14,9 +14,9 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: dababiyoda/DALEOBANKS
-          # Paired HTTP envelope producer, DALEOBANKS draft #102.
+          # Paired HTTP envelope producer, DALEOBANKS m3/lockstep-13a68372-convergence (#96 + #106 + #102/#105/#107/#109).
           # Keep immutable so parity/restart tests cannot silently follow drift.
-          ref: 8ec7b5aef2b9b2d4f253c089d6060058cf892c67
+          ref: e4dd7245890fe5caad2d3a4f9095e710f54df47a
           path: .compat/daleobanks
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -31,7 +31,7 @@ jobs:
           pip install fastapi httpx structlog sqlalchemy python-dotenv prometheus-client 'python-jose[cryptography]>=3.5.0' uvicorn
           pip install pytest pytest-asyncio ruff
           # One canonical, content-pinned Kernel boundary implementation.
-          pip install 'uniimente-kernel-boundaries @ https://github.com/dababiyoda/uniimente-kernel/archive/4999acff1a69502c05af455fbccfca380cad18ee.tar.gz'
+          pip install 'uniimente-kernel-boundaries @ https://github.com/dababiyoda/uniimente-kernel/archive/13a683720d53c666274c617a1449435cc336720a.tar.gz'
       - name: Lint
         run: |
           ruff check . --exit-zero
