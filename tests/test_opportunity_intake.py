@@ -7,11 +7,10 @@ selfish. It is protection from systems that profit from dependency." — the
 two repos' ``venture_protocol`` modules must keep agreeing on it.
 """
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 from fastapi.testclient import TestClient
-from tests.fixtures.auth import configure, SyntheticBridgeClient
 
 from src.services.opportunity_intake import (
     OpportunityIntakeService,
@@ -22,6 +21,7 @@ from src.services.venture_protocol import (
     validate_assessment_wire,
     validate_packet_wire,
 )
+from tests.fixtures.auth import SyntheticBridgeClient, configure
 
 
 def fire_packet(**overrides):
@@ -47,7 +47,7 @@ def fire_packet(**overrides):
                                       "offer a free checklist waitlist; measure saves, "
                                       "replies, and signups",
         "confidence": 0.55,
-        "created_at": datetime.now(timezone.utc).isoformat(),
+        "created_at": datetime.now(UTC).isoformat(),
         "status": "approved",
         "schema_version": "1.0",
     }
@@ -132,13 +132,13 @@ def test_fire_packet_returns_full_assessment(service):
 # ---------------------------------------------------------------------- #
 # go / defer / kill / needs_more_evidence
 # ---------------------------------------------------------------------- #
-def test_strong_packet_goes(service):
+def test_strong_looking_unverified_packet_requires_evidence(service):
     strong = fire_packet(
         id="packet-strong", urgency="high", risk_flags=[],
         evidence=["e1", "e2", "e3"],
     )
     assessment = service.evaluate_packet(strong)
-    assert assessment["go_no_go"] == "go"
+    assert assessment["go_no_go"] == "needs_more_evidence"
     assert assessment["legal_readiness"] == "standard"
 
 
